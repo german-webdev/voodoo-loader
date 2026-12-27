@@ -40,6 +40,7 @@ const server = createServer((req, res) => {
   } else if (req.url === "/payload.bin") {
     const match = /bytes=(\d+)-(\d*)/.exec(req.headers.range || "");
     let from = match ? Number(match[1]) : 0;
+    if (from > 0) fs.writeFileSync(path.join(dir, "ranged"), String(from));
     const to = match && match[2] ? Number(match[2]) + 1 : bytes.length;
     if (match)
       res.setHeader("Content-Range", "bytes " + from + "-" + (to - 1) + "/" + bytes.length);
@@ -78,6 +79,7 @@ const multi = {
 delete multi.length;
 const metadata = encode(info);
 const seed = net.createServer((socket) => {
+  let delay = 0;
   let buf = Buffer.alloc(0),
     handshake = false,
     ext = 1;
@@ -120,7 +122,13 @@ const seed = net.createServer((socket) => {
         );
       if (msg[0] === 6 && msg.length === 13) {
         const start = msg.readUInt32BE(1) * 65536 + msg.readUInt32BE(5);
-        send(7, msg.subarray(1, 9), bytes.subarray(start, start + msg.readUInt32BE(9)));
+        setTimeout(
+          () => {
+            if (!socket.destroyed)
+              send(7, msg.subarray(1, 9), bytes.subarray(start, start + msg.readUInt32BE(9)));
+          },
+          (delay += 25),
+        );
       }
     }
   });

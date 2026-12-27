@@ -17,7 +17,7 @@ fn idle(item: &mut QueueItem, state: &str) {
     item.eta = "--".into();
 }
 
-fn apply(
+pub(super) fn apply(
     queue: &mut QueueRuntime,
     action: TaskAction,
     id: &str,
@@ -26,6 +26,16 @@ fn apply(
 ) -> Result<(), String> {
     if matches!(action, TaskAction::Limit) {
         queue.max_simultaneous_downloads = limit;
+        if limit > 0 {
+            for x in queue
+                .items
+                .iter_mut()
+                .filter(|x| x.status == "Downloading")
+                .skip(limit as usize)
+            {
+                idle(x, "Queued");
+            }
+        }
         return Ok(());
     }
     let items = &mut queue.items;

@@ -6,7 +6,9 @@ import { QueueTable, QueueMenu, Inspector } from "./QueueTable";
 import { Dialogs } from "./Dialogs";
 import mark from "./art/mark.svg";
 import wordmark from "./art/wordmark.svg";
+import { Folder, Selection } from "./QueuePanels";
 import "./desktop.css";
+import "./beta.css";
 
 export function DownloaderPage() {
   const d = useDesktop();
@@ -81,6 +83,11 @@ export function DownloaderPage() {
         <button
           className={d.updates.offer?.newer ? "has-update" : undefined}
           title={t("Обновления", "Updates")}
+          aria-label={
+            d.updates.offer?.newer
+              ? t("Доступна версия ", "New version ") + d.updates.offer.tag
+              : t("Обновления", "Updates")
+          }
           onClick={() => d.show("updates")}
         >
           <Icon name="bell" />
@@ -105,10 +112,7 @@ export function DownloaderPage() {
               <img src={mark} alt="" />
             </div>
           </div>
-          <button className="space" title={page.destination} onClick={page.browseDestinationFolder}>
-            <Icon name="disk" />
-            <span>{page.destination}</span>
-          </button>
+          <Folder d={d} />
         </aside>
         <main>
           <div className="toolbar">
@@ -124,7 +128,9 @@ export function DownloaderPage() {
               </button>
             )}
             <label className="slots">
-              {t("Одновременно", "Parallel")}
+              <span>
+                {t("Занято", "Active")} {d.active.length} /
+              </span>
               <select
                 aria-label={t("Одновременно", "Parallel")}
                 value={d.limit}
@@ -163,11 +169,14 @@ export function DownloaderPage() {
             <button
               className="secondary"
               title={t("Папка загрузок", "Downloads folder")}
-              onClick={() => void page.reveal(page.destination)}
+              onClick={() =>
+                void page.reveal(selected?.id === d.focus ? selected.destination : page.destination)
+              }
             >
               <Icon name="folder" />
             </button>
           </div>
+          <Selection d={d} />
           <div id="content">
             <QueueTable d={d} />
             <Inspector d={d} />

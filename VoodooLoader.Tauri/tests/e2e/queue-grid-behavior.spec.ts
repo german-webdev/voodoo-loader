@@ -115,6 +115,9 @@ function withTauriMocks() {
           }
           return deepClone(state.snapshot);
         }
+        case "batch":
+          if(args?.action==="remove")state.snapshot.items=state.snapshot.items.filter(item=>!(args?.ids as string[]).includes(item.id));
+          return deepClone(state.snapshot);
         case "remove_selected_items":
           state.snapshot.items = state.snapshot.items.filter((item) =>
             !item.selected || !(args?.ids as string[]).includes(item.id));
@@ -263,7 +266,7 @@ test.describe("queue grid behavior", () => {
     await expect(page.getByText("Открыть файл", {exact:false})).toBeDisabled();
     await page.getByRole("button", {name:"Убрать отмеченные"}).click();
     await expect(page.getByRole("dialog")).toContainText("(1)");
-    await page.getByRole("button", {name:"Убрать",exact:true}).click();
+    await page.getByRole("button", {name:"Удалить только из списка",exact:true}).click();
     await search.clear();
     await expect(page.locator(".row")).toHaveCount(2);
     await expect(page.getByText("beta.bin", {exact:true})).toBeVisible();

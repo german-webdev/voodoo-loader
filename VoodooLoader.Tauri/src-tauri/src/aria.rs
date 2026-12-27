@@ -78,7 +78,7 @@ impl Aria {
                 "--enable-color=false",
                 "--max-tries=4",
                 "--retry-wait=2",
-                "--auto-save-interval=5",
+                "--auto-save-interval=2",
                 "--max-download-result=10000",
             ])
             .stdin(Stdio::null())
@@ -148,7 +148,7 @@ impl Drop for Aria {
     fn drop(&mut self) {
         if self.healthy() {
             if self.call("forceShutdown", vec![]).is_ok() {
-                for _ in 0..45 {
+                for _ in 0..100 {
                     if !self.healthy() {
                         break;
                     }
@@ -163,7 +163,7 @@ impl Drop for Aria {
     }
 }
 
-#[derive(Default, Debug, Clone, serde::Deserialize)]
+#[derive(Default, Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Options {
     pub connections: u32,
@@ -172,7 +172,6 @@ pub struct Options {
     pub chunk_size: String,
     pub user_agent: String,
     pub file_name: Option<String>,
-    #[serde(skip)]
     pub torrent: Option<std::sync::Arc<String>>,
     pub selection: Vec<usize>,
 }
@@ -305,19 +304,18 @@ pub fn parse(data: &str) -> Result<TorrentDetails, String> {
 }
 
 impl Aria {
-    pub fn add(&self, item: &super::QueueItem) -> Result<String, String> {
+    pub fn add(&self, item: &mut super::QueueItem) -> Result<String, String> {
+        let dir = super::files::stage(item)?;
         let o = &item.options;
-        let dir = Path::new(&item.destination);
-        std::fs::create_dir_all(dir).map_err(|e| format!("Папка загрузок: {e}"))?;
         let connections = if o.max_connections_per_server > 0 {
             o.max_connections_per_server
         } else {
             o.connections
         };
         let mut options = json!({
-            "dir":item.destination, "max-connection-per-server":connections.clamp(1,16).to_string(),
+            "dir":dir, "max-connection-per-server":connections.clamp(1,16).to_string(),
             "split":o.splits.clamp(1,64).to_string(),"check-integrity":"true",
-            "continue":"false", "allow-overwrite":"false",
+            "continue":"false","always-resume":"true", "allow-overwrite":"false",
             "auto-file-renaming":"true",
         });
         if !o.chunk_size.is_empty() {
@@ -347,13 +345,6 @@ impl Aria {
                 .ends_with(".torrent");
             if remote_torrent {
                 options["follow-torrent"] = json!("mem");
-            } else if !item.url.starts_with("magnet:") {
-                if let Some(name) = &o.file_name {
-                    if !safe_name(name) {
-                        return Err("Недопустимое имя файла".into());
-                    }
-                    options["out"] = json!(name);
-                }
             }
             self.call("addUri", vec![json!([item.url]), options])?
         };

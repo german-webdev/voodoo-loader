@@ -21,6 +21,7 @@ function withTauriMocks() {
     url: string;
     destination: string;
     fileName: string;
+    info?: Record<string,unknown>;
     status: "Queued" | "Downloading" | "Completed" | "Failed" | "Canceled";
     progress: number;
     speed: string;
@@ -61,6 +62,7 @@ function withTauriMocks() {
         (fileName, i): MockQueueItem => ({
           fileName,
           id: "item-" + (i + 1),
+          info:i<2?{phase:"transfer",connections:16,peers:34,seeds:12,upload:"1.8 MB/s",uploaded:"842 MB",downloaded:8500000000,lastChange:0,files:[fileName],trackers:[],sources:[]}:undefined,
           status: i < 2 ? "Downloading" : i < 5 ? "Queued" : "Completed",
           totalSize: ["12.4 GB", "2.1 GB", "31 MB", "870 MB", "96 MB", "317 MB", "43 MB", "102 MB"][
             i
@@ -70,7 +72,7 @@ function withTauriMocks() {
           eta: i < 2 ? "03:41" : "--",
           url: i ? "https://example.org/file" : "magnet:?xt=demo",
           destination: "D:\\Downloads",
-          selected: false,
+          selected: i===2,
           priority: "Medium",
         }),
       ),
@@ -85,7 +87,7 @@ function withTauriMocks() {
         eta: "--",
         totalSize: "2.1 GB",
         priority: "High",
-        selected: true,
+        selected: false,
       },
       {
         id: "item-completed-1",
@@ -110,6 +112,7 @@ function withTauriMocks() {
   const tauriInternals = {
     invoke: async (cmd: string, args?: Record<string, unknown>) => {
       switch (cmd) {
+        case "disks": return [["D:",137438953472,549755813888]];
         case "queue_snapshot":
           return deepClone(state.snapshot);
         case "add_queue_item": {
@@ -212,6 +215,7 @@ function withTauriMocks() {
               : item,
           );
           return deepClone(state.snapshot);
+        case "batch":
         case "clear_queue":
           state.snapshot.items = [];
           return deepClone(state.snapshot);
@@ -322,6 +326,7 @@ test.describe("A2 desktop", () => {
     await waitForVisualAssets(page);
   });
   test("queue, open inspector and compact layout", async ({ page }) => {
+    await expect(page.locator(".capacity").first()).toBeVisible();
     await snapshot(page.locator(".a2"), "a2-queue.png", { settle: true });
     await page.getByRole("button", { name: "Свойства" }).click();
     await snapshot(page.locator(".a2"), "a2-properties.png", { settle: true });
@@ -346,8 +351,9 @@ test.describe("A2 desktop", () => {
   test("empty queue", async ({ page }) => {
     await page.getByTitle("Другие действия").click();
     await page.getByRole("button", { name: "Очистить очередь" }).click();
-    await page.getByRole("button", { name: "Очистить", exact: true }).click();
+    await page.getByRole("button", { name: "Удалить только из списка", exact: true }).click();
     await expect(page.getByText("Очередь пуста")).toBeVisible();
+    await expect(page.locator(".capacity").first()).toBeVisible();
     await snapshot(page.locator(".a2"), "a2-empty.png", { settle: true });
   });
 });
