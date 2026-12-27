@@ -114,9 +114,13 @@ function AddForm({ d }: { d: Desktop }) {
               <Icon name="clock" />
               {t("В очередь", "Add to queue")}
             </button>
-            <button disabled={busy || !valid} className="primary" onClick={() => void submit(true)}>
+            <button disabled={busy || !valid || d.suspended} className="primary" onClick={() => void submit(true)}>
               <Icon name="down" />
-              {t("Скачать", "Download")}
+              {d.suspended
+                ? t("Очередь на паузе", "Queue paused")
+                : !page.snapshot.isRunning && d.waiting.length
+                  ? t("Добавить и запустить очередь", "Add and start queue")
+                  : t("Скачать", "Download")}
             </button>
           </div>
         </>
@@ -129,6 +133,7 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
   const { page, t, swap, show } = d;
   const close = () => show(null);
   const { settings, snapshot } = page;
+  const checked = d.rows.filter((row) => row.selected).map((row) => row.id);
   switch (mode) {
     case "add":
       return <AddForm d={d} />;
@@ -223,6 +228,19 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
       );
     case "preview":
       return <code>{page.previewCommand}</code>;
+    case "remove":
+      return (
+        <>
+          <p>{t("Убрать отмеченные видимые задачи из списка?", "Remove checked visible tasks?")} ({checked.length})</p>
+          <div className="bottom">
+            <button onClick={close}>{t("Отмена", "Cancel")}</button>
+            <button className="secondary" disabled={!checked.length} onClick={() => {
+              void page.removeSelected(checked);
+              close();
+            }}>{t("Убрать", "Remove")}</button>
+          </div>
+        </>
+      );
     case "clear":
       return (
         <>
@@ -258,17 +276,17 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
     case "tools":
       return (
         <div className="tools">
-          <button onClick={() => void page.setAllSelected(page.selectedCount !== d.items.length)}>
-            {t("Выделить / снять все", "Check / uncheck all")} · {page.selectedCount}
+          <button disabled={!d.rows.length} onClick={() => void page.setAllSelected(checked.length !== d.rows.length, d.rows.map((r) => r.id))}>
+            {t("Отметить / снять видимые", "Toggle visible")} · {checked.length} / {d.rows.length}
           </button>
-          <button disabled={!page.selectedCount} onClick={page.retrySelected}>
+          <button disabled={!checked.length} onClick={() => void page.retrySelected(checked)}>
             {t("Повторить отмеченные", "Retry checked")}
           </button>
-          <button disabled={!page.selectedCount} onClick={page.removeSelected}>
+          <button disabled={!checked.length} onClick={() => show("remove")}>
             {t("Убрать отмеченные", "Remove checked")}
           </button>
-          <button disabled={!page.selectedCount} onClick={page.openSelectedFile}>
-            {t("Открыть отмеченный файл", "Open checked file")}
+          <button disabled>
+            {t("Открыть файл (недоступно в симуляции)", "Open file (unavailable in simulation)")}
           </button>
           <button onClick={page.retryFailed}>{t("Повторить ошибки", "Retry failed")}</button>
           <button onClick={page.removeFailed}>{t("Убрать ошибки", "Remove failed")}</button>
@@ -303,6 +321,7 @@ export function Dialogs({ d }: { d: Desktop }) {
     about: t("О программе", "About"),
     confirm: t("Скачать сейчас?", "Download now?"),
     clear: t("Очистить очередь", "Clear queue"),
+    remove: t("Убрать отмеченные", "Remove checked"),
     updates: t("Обновления", "Updates"),
     preview: t("Предпросмотр", "Preview"),
   };

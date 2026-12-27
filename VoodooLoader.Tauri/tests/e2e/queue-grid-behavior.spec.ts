@@ -16,6 +16,7 @@ interface MockQueueItem {
 
 interface MockSnapshot {
   isRunning: boolean;
+  isPaused?: boolean;
   logs: { timestamp: string; level: string; message: string }[];
   items: MockQueueItem[];
 }
@@ -84,6 +85,7 @@ function withTauriMocks() {
           return deepClone(state.snapshot);
         case "control_task": {
           const items = state.snapshot.items;
+          if (args?.action === "limit") sessionStorage.setItem("limit", String(args.limit));
           const source = items.findIndex((item) => item.id === args?.id);
           const to = items.findIndex((item) => item.id === args?.targetId);
           if (args?.action === "move" && source >= 0 && to >= 0) {
@@ -107,15 +109,32 @@ function withTauriMocks() {
           );
           return deepClone(state.snapshot);
         }
-        case "set_all_queue_items_selected":
-        case "sort_queue":
+        case "set_all_queue_items_selected": {
+          for (const item of state.snapshot.items) {
+            if ((args?.ids as string[]).includes(item.id)) item.selected = !!args?.selected;
+          }
+          return deepClone(state.snapshot);
+        }
+        case "remove_selected_items":
+          state.snapshot.items = state.snapshot.items.filter((item) =>
+            !item.selected || !(args?.ids as string[]).includes(item.id));
+          return deepClone(state.snapshot);
+        case "add_queue_item":
+          state.snapshot.items.push({...state.snapshot.items[0], id: "added", fileName: "new.bin", status: "Queued"});
+          return deepClone(state.snapshot);
         case "start_queue":
-        case "stop_queue":
+          state.snapshot.isRunning = true;
+          state.snapshot.isPaused = false;
+          return deepClone(state.snapshot);
         case "pause_queue":
+          state.snapshot.isRunning = false;
+          state.snapshot.isPaused = true;
+          return deepClone(state.snapshot);
+        case "sort_queue":
+        case "stop_queue":
         case "clear_logs":
         case "clear_queue":
         case "remove_queue_item":
-        case "remove_selected_items":
         case "remove_failed_items":
         case "retry_selected_items":
         case "retry_failed_items":
@@ -193,6 +212,46 @@ test.describe("queue grid behavior", () => {
     await last.click({ button: "right" });
     await page.locator("#pop").getByRole("button", { name: "В начало" }).click();
     await expect(page.locator(".row").first()).toContainText("gamma.bin");
+  });
+
+  test("adding a task under global pause does not start the queue", async ({ page }) => {
+    await page.getByRole("button", { name: "Запустить", exact: true }).click();
+    await page.getByRole("button", { name: "Пауза для всех" }).click();
+    await page.getByRole("button", { name: "Добавить", exact: true }).click();
+    await page.getByPlaceholder("https://").fill("https://example.com/new.bin");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Очередь на паузе" })).toBeDisabled();
+    await dialog.getByRole("button", {name: "В очередь"}).click();
+    await expect(page.getByTestId("queue-row-added")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Продолжить все" })).toBeVisible();
+  });
+
+  test("advanced settings send the live limit to the queue", async ({ page }) => {
+    await page.getByRole("button", {name: "Запустить", exact: true}).click();
+    await page.getByTitle("Настройки", {exact: true}).click();
+    await page.getByRole("button", {name: "Расширенные настройки"}).click();
+    await page.locator("fieldset").filter({hasText: "Max simultaneous downloads"}).locator("input").fill("4");
+    await page.getByRole("button", {name: "OK", exact:true}).click();
+    await expect(page.getByLabel("Одновременно")).toHaveValue("4");
+    expect(await page.evaluate(() => sessionStorage.getItem("limit"))).toBe("4");
+  });
+
+  test("filtered bulk operations preserve hidden checked tasks", async ({page}) => {
+    const search = page.getByPlaceholder("Поиск загрузок");
+    const tools = page.getByTitle("Другие действия");
+    await page.getByText("beta.bin", {exact:true}).click({modifiers:["Control"]});
+    await search.fill("alpha");
+    await tools.click();
+    await page.getByText("Отметить / снять видимые").click();
+    await expect(page.getByText("Открыть файл", {exact:false})).toBeDisabled();
+    await page.getByRole("button", {name:"Убрать отмеченные"}).click();
+    await expect(page.getByRole("dialog")).toContainText("(1)");
+    await page.getByRole("button", {name:"Убрать",exact:true}).click();
+    await search.clear();
+    await expect(page.locator(".row")).toHaveCount(2);
+    await expect(page.getByText("beta.bin", {exact:true})).toBeVisible();
+    await tools.click();
+    await expect(page.getByText("Отметить / снять видимые")).toContainText("1 / 2");
   });
 
   test("resizes status column and respects min/max clamp", async ({ page }) => {

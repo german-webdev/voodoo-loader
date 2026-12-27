@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use rfd::FileDialog;
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -39,6 +40,7 @@ struct LogEntry {
 struct QueueSnapshot {
     revision: u64,
     is_running: bool,
+    is_paused: bool,
     items: Vec<QueueItem>,
     logs: Vec<LogEntry>,
 }
@@ -53,6 +55,7 @@ struct QueueRuntime {
     next_id: u64,
     ticker_active: bool,
     is_running: bool,
+    is_paused: bool,
     max_simultaneous_downloads: u32,
     items: Vec<QueueItem>,
     logs: Vec<LogEntry>,
@@ -158,6 +161,7 @@ fn snapshot_from_runtime(runtime: &QueueRuntime) -> QueueSnapshot {
     QueueSnapshot {
         revision: NEXT.fetch_add(1, Ordering::Relaxed),
         is_running: runtime.is_running,
+        is_paused: runtime.is_paused,
         items: runtime.items.clone(),
         logs: runtime.logs.clone(),
     }
@@ -474,6 +478,9 @@ fn remove_queue_item(
 
         let before = runtime.items.len();
         runtime.items.retain(|item| item.id != id);
+        if runtime.items.is_empty() {
+            runtime.is_paused = false;
+        }
 
         if before == runtime.items.len() {
             push_log(
@@ -577,6 +584,9 @@ fn remove_failed_items(
 
         let before = runtime.items.len();
         runtime.items.retain(|item| !is_retryable_status(&item.status));
+        if runtime.items.is_empty() {
+            runtime.is_paused = false;
+        }
         let removed = before.saturating_sub(runtime.items.len());
 
         if removed == 0 {
@@ -625,6 +635,7 @@ fn set_all_queue_items_selected(
     app: AppHandle,
     state: State<'_, Arc<QueueStore>>,
     selected: bool,
+    ids: HashSet<String>,
 ) -> Result<QueueSnapshot, String> {
     let snapshot = {
         let mut runtime = state
@@ -633,7 +644,9 @@ fn set_all_queue_items_selected(
             .map_err(|_| "queue runtime lock failed".to_string())?;
 
         for item in runtime.items.iter_mut() {
-            item.selected = selected;
+            if ids.contains(&item.id) {
+                item.selected = selected;
+            }
         }
 
         snapshot_from_runtime(&runtime)
@@ -647,6 +660,7 @@ fn set_all_queue_items_selected(
 fn remove_selected_items(
     app: AppHandle,
     state: State<'_, Arc<QueueStore>>,
+    ids: HashSet<String>,
 ) -> Result<QueueSnapshot, String> {
     let snapshot = {
         let mut runtime = state
@@ -655,7 +669,10 @@ fn remove_selected_items(
             .map_err(|_| "queue runtime lock failed".to_string())?;
 
         let before = runtime.items.len();
-        runtime.items.retain(|item| !item.selected);
+        runtime.items.retain(|item| !item.selected || !ids.contains(&item.id));
+        if runtime.items.is_empty() {
+            runtime.is_paused = false;
+        }
         let removed = before.saturating_sub(runtime.items.len());
 
         if removed == 0 {
@@ -679,6 +696,7 @@ fn remove_selected_items(
 fn retry_selected_items(
     app: AppHandle,
     state: State<'_, Arc<QueueStore>>,
+    ids: HashSet<String>,
 ) -> Result<QueueSnapshot, String> {
     let snapshot = {
         let mut runtime = state
@@ -688,7 +706,7 @@ fn retry_selected_items(
 
         let mut retried_count = 0usize;
         for item in runtime.items.iter_mut() {
-            if item.selected && is_retryable_status(&item.status) {
+            if item.selected && ids.contains(&item.id) && is_retryable_status(&item.status) {
                 reset_item_for_retry(item);
                 retried_count += 1;
             }
@@ -955,6 +973,7 @@ fn start_queue(
         if let Some(max) = max_simultaneous_downloads {
             runtime.max_simultaneous_downloads = max;
         }
+        runtime.is_paused = false;
 
         if runtime.items.is_empty() {
             push_log(
@@ -1011,6 +1030,7 @@ fn pause_queue(
 
         if runtime.is_running {
             runtime.is_running = false;
+            runtime.is_paused = !runtime.items.is_empty();
             push_log(
                 &mut runtime,
                 "INFO",
@@ -1039,6 +1059,7 @@ fn stop_queue(app: AppHandle, state: State<'_, Arc<QueueStore>>) -> Result<Queue
             .lock()
             .map_err(|_| "queue runtime lock failed".to_string())?;
         runtime.is_running = false;
+        runtime.is_paused = false;
 
         let mut canceled = 0usize;
         for item in runtime.items.iter_mut() {
@@ -1094,6 +1115,7 @@ fn clear_queue(
             .map_err(|_| "queue runtime lock failed".to_string())?;
         runtime.items.clear();
         runtime.is_running = false;
+        runtime.is_paused = false;
         push_log(&mut runtime, "INFO", "Queue cleared".to_string());
         snapshot_from_runtime(&runtime)
     };

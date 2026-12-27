@@ -29,6 +29,7 @@ export interface LogEntry {
 export interface QueueSnapshot {
   revision?: number;
   isRunning: boolean;
+  isPaused?: boolean;
   items: QueueItem[];
   logs: LogEntry[];
 }

@@ -53,6 +53,9 @@ fn apply(
             items.insert(to, item);
         }
         TaskAction::Start if matches!(status, "Queued" | "Paused") => {
+            if queue.is_paused {
+                return Err("Resume the queue first.".into());
+            }
             let busy = items.iter().filter(|i| i.status == "Downloading").count();
             if limit != 0 && busy >= limit as usize {
                 let other = target
@@ -134,6 +137,16 @@ mod tests {
         assert_eq!(q.items[1].id, "c");
         assert_eq!(q.items[1].status, "Downloading");
     }
+    #[test]
+    fn global_pause_blocks_individual_start_even_before_first_tick() {
+        let mut q = queue();
+        q.is_paused = true;
+        idle(&mut q.items[0], "Queued");
+        assert!(apply(&mut q, TaskAction::Start, "b", None, 1).is_err());
+        assert!(!q.is_running);
+        assert!(q.items.iter().all(|i| i.status == "Queued"));
+    }
+
     #[test]
     fn start_only_replaces_confirmed_active_task() {
         let mut q = queue();

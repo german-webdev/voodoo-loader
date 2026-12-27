@@ -24,6 +24,7 @@ export type Popup =
   | "tools"
   | "preview"
   | "clear"
+  | "remove"
   | "about";
 export function useDesktop() {
   const page = useDownloaderPage();
@@ -41,7 +42,7 @@ export function useDesktop() {
   const [tab, setTab] = useState(0);
   const limit = settings.maxSimultaneousDownloads;
   const active = snapshot.items.filter((x) => x.status === "Downloading");
-  const suspended = !snapshot.isRunning && active.length > 0;
+  const suspended = snapshot.isPaused ?? (!snapshot.isRunning && active.length > 0);
   const names = {
     all: t("Все загрузки", "Downloads"),
     down: t("Загружаются", "Downloading"),
@@ -147,6 +148,9 @@ export function useDesktop() {
           up: t("Раздача", "Seeding"),
         }[r.kind];
   const actionName = (r: Row) =>
+    suspended && r.status === "Downloading"
+      ? t("Продолжить все", "Resume all")
+      :
     ({
       ...names,
       down: t("Приостановить", "Pause"),

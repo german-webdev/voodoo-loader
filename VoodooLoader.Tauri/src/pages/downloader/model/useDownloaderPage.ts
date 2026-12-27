@@ -88,9 +88,9 @@ export interface DownloaderPageController {
   setSelectedPriority: (priority: QueuePriority) => Promise<void>;
   sortQueue: (sortBy: QueueSortBy) => Promise<void>;
   setItemSelected: (id: string, selected: boolean) => Promise<void>;
-  setAllSelected: (selected: boolean) => Promise<void>;
-  removeSelected: () => Promise<void>;
-  retrySelected: () => Promise<void>;
+  setAllSelected: (selected: boolean, ids: string[]) => Promise<void>;
+  removeSelected: (ids: string[]) => Promise<void>;
+  retrySelected: (ids: string[]) => Promise<void>;
   reorderItemsByDrag: (draggedId: string, targetId: string) => Promise<void>;
   openSelectedFile: () => Promise<void>;
   openSelectedFolder: () => Promise<void>;
@@ -357,18 +357,25 @@ export function useDownloaderPage(): DownloaderPageController {
   function applySettingsDialog() {
     if (!settingsDraft) return;
 
-    dispatch(
-      downloaderActions.setSettings({
+    void runAction(async () => {
+      const maxSimultaneousDownloads = clampNonNegative(settingsDraft.maxSimultaneousDownloads, 0);
+      if (maxSimultaneousDownloads !== settings.maxSimultaneousDownloads) {
+        const next = await invoke<QueueSnapshot>("control_task", {
+          action: "limit", id: "", targetId: null, limit: maxSimultaneousDownloads,
+        });
+        dispatch(downloaderActions.setSnapshot(next));
+      }
+      dispatch(downloaderActions.setSettings({
         ...settingsDraft,
         connections: Math.max(1, clampNonNegative(settingsDraft.connections, 16)),
         splits: Math.max(1, clampNonNegative(settingsDraft.splits, 16)),
         maxConnectionsPerServer: clampNonNegative(settingsDraft.maxConnectionsPerServer, 0),
-        maxSimultaneousDownloads: clampNonNegative(settingsDraft.maxSimultaneousDownloads, 0),
+        maxSimultaneousDownloads,
         chunkSize: settingsDraft.chunkSize.trim() || "1M",
         userAgent: settingsDraft.userAgent.trim() || "Mozilla/5.0",
-      }),
-    );
-    dispatch(downloaderActions.setSettingsDraft(null));
+      }));
+      dispatch(downloaderActions.setSettingsDraft(null));
+    });
   }
 
   function updateDraft(patch: Partial<SettingsState>) {
@@ -414,6 +421,7 @@ export function useDownloaderPage(): DownloaderPageController {
     await runAction(async () => {
       const clear = await invoke<QueueSnapshot>("set_all_queue_items_selected", {
         selected: false,
+        ids: snapshot.items.map((item) => item.id),
       });
       dispatch(downloaderActions.setSnapshot(clear));
 
@@ -468,7 +476,7 @@ export function useDownloaderPage(): DownloaderPageController {
         setFileName("");
       }
       ok = true;
-      if (start && !next.isRunning) await startQueue();
+      if (start && !next.isRunning && !next.isPaused) await startQueue();
     });
     return ok;
   }
@@ -608,23 +616,23 @@ export function useDownloaderPage(): DownloaderPageController {
     });
   }
 
-  async function setAllSelected(selected: boolean) {
+  async function setAllSelected(selected: boolean, ids: string[]) {
     await runAction(async () => {
-      const next = await invoke<QueueSnapshot>("set_all_queue_items_selected", { selected });
+      const next = await invoke<QueueSnapshot>("set_all_queue_items_selected", { selected, ids });
       dispatch(downloaderActions.setSnapshot(next));
     });
   }
 
-  async function removeSelected() {
+  async function removeSelected(ids: string[]) {
     await runAction(async () => {
-      const next = await invoke<QueueSnapshot>("remove_selected_items");
+      const next = await invoke<QueueSnapshot>("remove_selected_items", { ids });
       dispatch(downloaderActions.setSnapshot(next));
     });
   }
 
-  async function retrySelected() {
+  async function retrySelected(ids: string[]) {
     await runAction(async () => {
-      const next = await invoke<QueueSnapshot>("retry_selected_items");
+      const next = await invoke<QueueSnapshot>("retry_selected_items", { ids });
       dispatch(downloaderActions.setSnapshot(next));
     });
   }
