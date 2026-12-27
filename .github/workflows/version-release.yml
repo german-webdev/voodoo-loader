@@ -97,5 +97,9 @@ jobs:
             flags=(--prerelease --latest=false)
             notes="Тестовая версия. Для установки: Windows — setup.exe, Ubuntu — .deb. Очередь имитирует загрузки, файлы не скачиваются. Устанавливается отдельно от стабильной версии."
           fi
+          # A rerun retains its original SHA; check live refs immediately before publishing.
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/master" --jq .object.sha)" = "$GITHUB_SHA"
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$VERSION")
+          jq -e --arg target "refs/tags/v$VERSION" 'all(.[]; .ref != $target)' <<< "$refs"
           gh release create "v$VERSION" "${files[@]}" SHA256SUMS.txt --target "$GITHUB_SHA" \
             --title "Voodoo Loader $VERSION" --notes "$notes" "${flags[@]}"
