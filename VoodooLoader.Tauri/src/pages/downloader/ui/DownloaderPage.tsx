@@ -78,7 +78,11 @@ export function DownloaderPage() {
           />
           <kbd>Ctrl K</kbd>
         </label>
-        <button title={t("Обновления", "Updates")} onClick={() => d.show("updates")}>
+        <button
+          className={d.updates.offer?.newer ? "has-update" : undefined}
+          title={t("Обновления", "Updates")}
+          onClick={() => d.show("updates")}
+        >
           <Icon name="bell" />
         </button>
         <button title={t("Настройки", "Settings")} onClick={() => d.show("settings")}>

@@ -3,6 +3,7 @@ import type { Desktop, Popup } from "../model/useDesktop";
 import { applyPreset, clampNonNegative } from "../model/useDownloaderPage";
 import { SettingsDialog } from "../../../widgets/settings-dialog/ui/SettingsDialog";
 import { Icon } from "./Icon";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 function AddForm({ d }: { d: Desktop }) {
   const { t, page, tab } = d;
@@ -114,7 +115,11 @@ function AddForm({ d }: { d: Desktop }) {
               <Icon name="clock" />
               {t("В очередь", "Add to queue")}
             </button>
-            <button disabled={busy || !valid || d.suspended} className="primary" onClick={() => void submit(true)}>
+            <button
+              disabled={busy || !valid || d.suspended}
+              className="primary"
+              onClick={() => void submit(true)}
+            >
               <Icon name="down" />
               {d.suspended
                 ? t("Очередь на паузе", "Queue paused")
@@ -175,12 +180,75 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
           </>
         )
       );
-    case "updates":
+    case "updates": {
+      const { beta, toggle, offer, error, retry, version } = d.updates;
       return (
-        <p>
-          {t("Проверка обновлений ещё не подключена.", "Update checking is not connected yet.")}
-        </p>
+        <>
+          <strong>Voodoo Loader {version}</strong>
+          <button className="beta-option" role="switch" aria-checked={beta} onClick={toggle}>
+            {t("Получать бета-версии", "Get beta releases")}
+            <span />
+          </button>
+          <small>
+            {beta
+              ? t(
+                  "Стабильные и тестовые версии. Бета устанавливается отдельно.",
+                  "Stable and beta builds. Beta installs separately.",
+                )
+              : t("Только стабильные версии.", "Stable releases only.")}
+          </small>
+          {error ? (
+            <p role="alert">
+              {t(
+                "Не удалось получить подходящий пакет с GitHub.",
+                "Could not find a compatible package on GitHub.",
+              )}
+            </p>
+          ) : !offer ? (
+            <p role="status">{t("Проверяем GitHub…", "Checking GitHub…")}</p>
+          ) : offer.newer || offer.returnToStable ? (
+            <>
+              <p>
+                {offer.returnToStable
+                  ? t(
+                      "Последняя стабильная версия старше установленной беты: ",
+                      "The latest stable version predates this beta: ",
+                    )
+                  : t("Доступна версия ", "Available: ")}
+                {offer.tag}
+              </p>
+              <small>
+                {offer.name} ·{" "}
+                {offer.name.includes("portable")
+                  ? t("Распакуйте архив вручную.", "Extract the archive manually.")
+                  : t(
+                      "Запустите установщик после скачивания.",
+                      "Run the installer after download.",
+                    )}
+              </small>
+              <button
+                className="primary"
+                onClick={() =>
+                  void openUrl(offer.url).catch(() =>
+                    page.setActionError(t("Не удалось открыть ссылку.", "Could not open link.")),
+                  )
+                }
+              >
+                <Icon name="down" />
+                {offer.beta
+                  ? t("Скачать бету", "Download beta")
+                  : t("Скачать стабильную версию", "Download stable")}
+              </button>
+            </>
+          ) : (
+            <p>{t("Обновлений нет", "Up to date")}</p>
+          )}
+          <button className="secondary" disabled={!offer && !error} onClick={retry}>
+            {t("Проверить ещё раз", "Check again")}
+          </button>
+        </>
       );
+    }
     case "settings":
       return (
         <>
@@ -222,7 +290,7 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
     case "about":
       return (
         <p>
-          Voodoo Loader ·{" "}
+          Voodoo Loader {d.updates.version} ·{" "}
           {t("Тестовая очередь без сетевой передачи", "Simulated queue without network transfers")}
         </p>
       );
@@ -231,13 +299,22 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
     case "remove":
       return (
         <>
-          <p>{t("Убрать отмеченные видимые задачи из списка?", "Remove checked visible tasks?")} ({checked.length})</p>
+          <p>
+            {t("Убрать отмеченные видимые задачи из списка?", "Remove checked visible tasks?")} (
+            {checked.length})
+          </p>
           <div className="bottom">
             <button onClick={close}>{t("Отмена", "Cancel")}</button>
-            <button className="secondary" disabled={!checked.length} onClick={() => {
-              void page.removeSelected(checked);
-              close();
-            }}>{t("Убрать", "Remove")}</button>
+            <button
+              className="secondary"
+              disabled={!checked.length}
+              onClick={() => {
+                void page.removeSelected(checked);
+                close();
+              }}
+            >
+              {t("Убрать", "Remove")}
+            </button>
           </div>
         </>
       );
@@ -276,7 +353,15 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
     case "tools":
       return (
         <div className="tools">
-          <button disabled={!d.rows.length} onClick={() => void page.setAllSelected(checked.length !== d.rows.length, d.rows.map((r) => r.id))}>
+          <button
+            disabled={!d.rows.length}
+            onClick={() =>
+              void page.setAllSelected(
+                checked.length !== d.rows.length,
+                d.rows.map((r) => r.id),
+              )
+            }
+          >
             {t("Отметить / снять видимые", "Toggle visible")} · {checked.length} / {d.rows.length}
           </button>
           <button disabled={!checked.length} onClick={() => void page.retrySelected(checked)}>

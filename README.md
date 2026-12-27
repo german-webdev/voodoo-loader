@@ -4,7 +4,7 @@ Voodoo Loader is a cross-platform desktop download manager built with Tauri v2, 
 
 ## What It Does
 
-- Adds direct links to a queue and runs downloads through aria2.
+- Simulates a download queue. The current preview does not transfer files via aria2.
 - Supports queue controls: start, pause, stop, retry, remove, priority.
 - Supports drag-and-drop reorder for queue rows.
 - Shows progress, speed, ETA, and logs in one desktop UI.
@@ -55,6 +55,12 @@ Portable build (Windows local script):
 cd VoodooLoader.Tauri
 npm run release:portable
 ```
+
+## Releases
+
+Only manual runs of [Publish desktop release](.github/workflows/version-release.yml)
+on `master` publish Windows and Ubuntu builds. A push never replaces release files.
+See [beta testing and release procedure](docs/RELEASES_RU.md).
 
 ## Quality Checks
 

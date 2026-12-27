@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { QueueItem } from "../../../entities/queue/model/types";
 import { parseSizeToMb } from "../../../shared/lib/numbers";
 import { useDownloaderPage } from "./useDownloaderPage";
+import { useUpdates } from "./useUpdates";
 export const filters = [
   "all",
   "down",
@@ -40,6 +41,7 @@ export function useDesktop() {
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [swap, setSwap] = useState<{ item: Row; other: Row } | null>(null);
   const [tab, setTab] = useState(0);
+  const updates = useUpdates(popup === "updates");
   const limit = settings.maxSimultaneousDownloads;
   const active = snapshot.items.filter((x) => x.status === "Downloading");
   const suspended = snapshot.isPaused ?? (!snapshot.isRunning && active.length > 0);
@@ -166,6 +168,7 @@ export function useDesktop() {
   };
   return {
     page,
+    updates,
     t,
     filter,
     setFilter,

@@ -56,6 +56,14 @@ function main() {
 
   const packageVersion = readPackageVersion();
   const cargoVersion = readCargoVersion();
+  const tauriVersion = require("../src-tauri/tauri.conf.json").version;
+  const lock = require("../package-lock.json");
+  assert(
+    tauriVersion === packageVersion &&
+      lock.version === packageVersion &&
+      lock.packages[""].version === packageVersion,
+    "Version mismatch in tauri.conf.json or package-lock.json",
+  );
 
   assert(packageVersion.length > 0, "package.json version must not be empty");
   assert(cargoVersion.length > 0, "Cargo.toml version must not be empty");
