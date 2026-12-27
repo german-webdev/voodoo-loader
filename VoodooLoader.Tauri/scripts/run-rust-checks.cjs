@@ -39,5 +39,16 @@ if (!cargo) {
   process.exit(1);
 }
 
-runOrFail(cargo, ["check", "--manifest-path", "src-tauri/Cargo.toml", "--locked"]);
-runOrFail(cargo, ["test", "--manifest-path", "src-tauri/Cargo.toml", "--locked"]);
+const manifest = ["--manifest-path", "src-tauri/Cargo.toml"];
+runOrFail(cargo, ["fmt", ...manifest, "--", "--check"]);
+runOrFail(cargo, [
+  "clippy",
+  ...manifest,
+  "--locked",
+  "--all-targets",
+  "--no-deps",
+  "--",
+  "-D",
+  "warnings",
+]);
+runOrFail(cargo, ["test", ...manifest, "--locked"]);

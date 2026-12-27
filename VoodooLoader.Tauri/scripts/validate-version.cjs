@@ -52,7 +52,12 @@ function assert(condition, message) {
 
 function main() {
   const branchFromArg = getArgValue("--branch");
-  const branch = (branchFromArg || process.env.GITHUB_REF_NAME || "").trim();
+  const branch = (
+    branchFromArg ||
+    process.env.VL_TARGET_BRANCH ||
+    process.env.GITHUB_REF_NAME ||
+    ""
+  ).trim();
 
   const packageVersion = readPackageVersion();
   const cargoVersion = readCargoVersion();
@@ -71,10 +76,7 @@ function main() {
     packageVersion === cargoVersion,
     `Version mismatch: package.json=${packageVersion}, Cargo.toml=${cargoVersion}`,
   );
-  assert(
-    semverRegex.test(packageVersion),
-    `Version "${packageVersion}" is not valid SemVer 2.0.0`,
-  );
+  assert(semverRegex.test(packageVersion), `Version "${packageVersion}" is not valid SemVer 2.0.0`);
 
   const prerelease = extractPrerelease(packageVersion);
   if (branch === "development") {
@@ -105,4 +107,3 @@ try {
   console.error(`[check:version] FAILED: ${error.message}`);
   process.exit(1);
 }
-

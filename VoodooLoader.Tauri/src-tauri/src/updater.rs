@@ -152,11 +152,10 @@ fn download(tag: &str, name: &str, channel: &Channel<Progress>) -> Result<Packag
             return Err("package".into());
         }
         bytes.extend_from_slice(&buf[..n]);
-        let percent = if total > 0 {
-            ((bytes.len() as u64 * 100 / total).min(100)) as u8
-        } else {
-            0
-        };
+        let percent = (bytes.len() as u64 * 100)
+            .checked_div(total)
+            .unwrap_or_default()
+            .min(100) as u8;
         if prev != Some(percent) {
             let _ = channel.send(Progress {
                 phase: "download",

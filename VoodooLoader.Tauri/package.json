@@ -8,7 +8,7 @@
     "build": "npm run typecheck && webpack --mode production --config webpack.config.cjs",
     "build:analyze": "cross-env BUNDLE_ANALYZE=1 npm run build",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
@@ -26,10 +26,12 @@
     "storybook:build": "storybook build",
     "check:fsd": "node ./scripts/check-fsd-boundaries.cjs",
     "check:version": "node ./scripts/validate-version.cjs",
-    "check": "npm run check:version && npm run lint && npm run typecheck && npm run check:fsd && npm run test",
-    "check:frontend:ci": "npm run check && npm run build && npm run storybook:build && npx playwright install chromium && npm run e2e:smoke",
+    "check:staged": "lint-staged",
+    "check": "npm run check:version && npm run format:check && npm run lint && npm run typecheck && npm run check:fsd && npm run test",
+    "check:frontend:ci": "npm run check && npm run build && npm run storybook:build",
+    "audit:runtime": "npm audit --omit=dev --audit-level=high",
     "check:rust": "node ./scripts/run-rust-checks.cjs",
-    "check:prepush": "npm run check:frontend:ci && npm run e2e:visual && npm run check:rust",
+    "check:prepush": "npm run check:frontend:ci && npm run check:rust",
     "release:portable": "node ./scripts/release-portable.cjs",
     "prepare": "cd .. && npx husky VoodooLoader.Tauri/.husky",
     "preview": "serve dist -l 4173",
@@ -75,6 +77,7 @@
     "eslint-plugin-react-refresh": "^0.4.24",
     "eslint-plugin-testing-library": "^7.13.3",
     "html-webpack-plugin": "^5.6.4",
+    "globals": "^14.0.0",
     "husky": "^9.1.7",
     "identity-obj-proxy": "^3.0.0",
     "jest": "^29.7.0",
@@ -92,13 +95,5 @@
     "webpack-bundle-analyzer": "^5.3.0",
     "webpack-cli": "^6.0.1",
     "webpack-dev-server": "^5.2.2"
-  },
-  "lint-staged": {
-    "*.{ts,tsx,js,jsx}": [
-      "eslint --fix"
-    ],
-    "*.{json,md,css,scss,yml,yaml}": [
-      "prettier --write"
-    ]
   }
 }

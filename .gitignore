@@ -1,6 +1,6 @@
 # Local tooling and temp
 .tmp/
-.vscode/
+/.vscode/
 releases/
 pytest-cache-files-*/
 

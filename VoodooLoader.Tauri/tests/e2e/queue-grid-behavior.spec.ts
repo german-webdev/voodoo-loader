@@ -116,17 +116,32 @@ function withTauriMocks() {
           return deepClone(state.snapshot);
         }
         case "batch":
-          if(args?.action==="remove")state.snapshot.items=state.snapshot.items.filter(item=>!(args?.ids as string[]).includes(item.id));
+          if (args?.action === "remove")
+            state.snapshot.items = state.snapshot.items.filter(
+              (item) => !(args?.ids as string[]).includes(item.id),
+            );
           return deepClone(state.snapshot);
         case "remove_selected_items":
-          state.snapshot.items = state.snapshot.items.filter((item) =>
-            !item.selected || !(args?.ids as string[]).includes(item.id));
+          state.snapshot.items = state.snapshot.items.filter(
+            (item) => !item.selected || !(args?.ids as string[]).includes(item.id),
+          );
           return deepClone(state.snapshot);
         case "inspect_torrent":
-          return {name:"folder",files:[["a.bin",524288],["b.bin",524288]]};
+          return {
+            name: "folder",
+            files: [
+              ["a.bin", 524288],
+              ["b.bin", 524288],
+            ],
+          };
         case "add_queue_item":
-          sessionStorage.setItem("queued",JSON.stringify(args));
-          state.snapshot.items.push({...state.snapshot.items[0], id: "added", fileName: "new.bin", status: "Queued"});
+          sessionStorage.setItem("queued", JSON.stringify(args));
+          state.snapshot.items.push({
+            ...state.snapshot.items[0],
+            id: "added",
+            fileName: "new.bin",
+            status: "Queued",
+          });
           return deepClone(state.snapshot);
         case "start_queue":
           state.snapshot.isRunning = true;
@@ -202,55 +217,76 @@ test.describe("queue grid behavior", () => {
     await expect(page.getByRole("heading", { name: "Все загрузки", exact: true })).toBeVisible();
   });
 
-  test("external drops preview torrents, lists and links before adding",async({page})=>{
-    async function drop(name:string,content:string){
-      const dataTransfer=await page.evaluateHandle(({name,content})=>{
-        const dt=new DataTransfer();
-        if(name) dt.items.add(new File([content],name));
-        else dt.setData("text/uri-list",content);
-        return dt;
-      },{name,content});
-      const area=page.locator(".a2").first();
-      await area.dispatchEvent("dragover",{dataTransfer});
-      await area.dispatchEvent("drop",{dataTransfer});
+  test("external drops preview torrents, lists and links before adding", async ({ page }) => {
+    async function drop(name: string, content: string) {
+      const dataTransfer = await page.evaluateHandle(
+        ({ name, content }) => {
+          const dt = new DataTransfer();
+          if (name) dt.items.add(new File([content], name));
+          else dt.setData("text/uri-list", content);
+          return dt;
+        },
+        { name, content },
+      );
+      const area = page.locator(".a2").first();
+      await area.dispatchEvent("dragover", { dataTransfer });
+      await area.dispatchEvent("drop", { dataTransfer });
       await dataTransfer.dispose();
     }
-    const modal=page.getByRole("dialog");
-    await drop("Archive.TORRENT","stub");
-    await expect(modal.getByRole("checkbox",{name:/b\.bin/})).toBeChecked();
-    expect(await page.evaluate(()=>sessionStorage.getItem("queued"))).toBeNull();
-    await drop("downloads.txt","https://example.com/a\nhttps://example.com/b");
-    await expect(modal.locator("textarea")).toHaveValue("https://example.com/a\nhttps://example.com/b");
-    await drop("","magnet:?xt=urn:btih:"+"a".repeat(40));
+    const modal = page.getByRole("dialog");
+    await drop("Archive.TORRENT", "stub");
+    await expect(modal.getByRole("checkbox", { name: /b\.bin/ })).toBeChecked();
+    expect(await page.evaluate(() => sessionStorage.getItem("queued"))).toBeNull();
+    await drop("downloads.txt", "https://example.com/a\nhttps://example.com/b");
+    await expect(modal.locator("textarea")).toHaveValue(
+      "https://example.com/a\nhttps://example.com/b",
+    );
+    await drop("", "magnet:?xt=urn:btih:" + "a".repeat(40));
     await expect(modal.getByPlaceholder("https://")).toHaveValue(/^magnet:/);
-    await drop("wrong.exe","stub");
+    await drop("wrong.exe", "stub");
     await expect(modal).toContainText("Поддерживаются файлы");
     await page.keyboard.press("Escape");
-    await page.getByRole("button",{name:"Добавить",exact:true}).click();
+    await page.getByRole("button", { name: "Добавить", exact: true }).click();
     await expect(modal.getByPlaceholder("https://")).toBeVisible();
     await expect(modal).not.toContainText("Поддерживаются файлы");
   });
 
-  test("torrent import sends the selected one-based indices",async({page})=>{
-    await page.getByRole("button",{name:"Добавить",exact:true}).click();
-    const modal=page.getByRole("dialog");
-    await modal.getByRole("button",{name:"Торрент"}).click();
-    await modal.locator('input[type="file"]').setInputFiles({name:"multi.torrent",mimeType:"application/x-bittorrent",buffer:Buffer.from("stub")});
-    await modal.getByRole("button",{name:"Снять все"}).click();
-    const queue=modal.getByRole("button",{name:"В очередь",exact:true});
+  test("torrent import sends the selected one-based indices", async ({ page }) => {
+    await page.getByRole("button", { name: "Добавить", exact: true }).click();
+    const modal = page.getByRole("dialog");
+    await modal.getByRole("button", { name: "Торрент" }).click();
+    await modal.locator('input[type="file"]').setInputFiles({
+      name: "multi.torrent",
+      mimeType: "application/x-bittorrent",
+      buffer: Buffer.from("stub"),
+    });
+    await modal.getByRole("button", { name: "Снять все" }).click();
+    const queue = modal.getByRole("button", { name: "В очередь", exact: true });
     await expect(queue).toBeDisabled();
-    await modal.getByRole("checkbox",{name:/b\.bin/}).check();
+    await modal.getByRole("checkbox", { name: /b\.bin/ }).check();
     await queue.click();
     await expect(modal).not.toBeVisible();
-    expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("queued")||"{}"))).toMatchObject({torrent:"c3R1Yg==",options:{selection:[2]}});
+    expect(
+      await page.evaluate(() => JSON.parse(sessionStorage.getItem("queued") || "{}")),
+    ).toMatchObject({ torrent: "c3R1Yg==", options: { selection: [2] } });
   });
 
   test("menu moves a waiting download one step or to either end", async ({ page }) => {
     const row = page.getByTestId("queue-row-item-2");
     const menu = page.locator("#pop");
-    for (const [label, index] of [["Выше", 0], ["Ниже", 1], ["В конец", 2], ["В начало", 0]] as const) {
+    for (const [label, index] of [
+      ["Выше", 0],
+      ["Ниже", 1],
+      ["В конец", 2],
+      ["В начало", 0],
+    ] as const) {
       await row.click({ button: "right" });
-      await expect(menu.locator(".steps button")).toHaveText(["Выше", "В начало", "Ниже", "В конец"]);
+      await expect(menu.locator(".steps button")).toHaveText([
+        "Выше",
+        "В начало",
+        "Ниже",
+        "В конец",
+      ]);
       await expect(menu.locator("button").last()).toHaveText("Свойства");
       await menu.getByRole("button", { name: label, exact: true }).click();
       await expect(page.locator(".row").nth(index)).toContainText("beta.bin");
@@ -286,35 +322,39 @@ test.describe("queue grid behavior", () => {
     await page.getByPlaceholder("https://").fill("https://example.com/new.bin");
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Очередь на паузе" })).toBeDisabled();
-    await dialog.getByRole("button", {name: "В очередь"}).click();
+    await dialog.getByRole("button", { name: "В очередь" }).click();
     await expect(page.getByTestId("queue-row-added")).toBeVisible();
     await expect(page.getByRole("button", { name: "Продолжить все" })).toBeVisible();
   });
 
   test("advanced settings send the live limit to the queue", async ({ page }) => {
-    await page.getByRole("button", {name: "Запустить", exact: true}).click();
-    await page.getByTitle("Настройки", {exact: true}).click();
-    await page.getByRole("button", {name: "Расширенные настройки"}).click();
-    await page.locator("fieldset").filter({hasText: "Max simultaneous downloads"}).locator("input").fill("4");
-    await page.getByRole("button", {name: "OK", exact:true}).click();
+    await page.getByRole("button", { name: "Запустить", exact: true }).click();
+    await page.getByTitle("Настройки", { exact: true }).click();
+    await page.getByRole("button", { name: "Расширенные настройки" }).click();
+    await page
+      .locator("fieldset")
+      .filter({ hasText: "Max simultaneous downloads" })
+      .locator("input")
+      .fill("4");
+    await page.getByRole("button", { name: "OK", exact: true }).click();
     await expect(page.getByLabel("Одновременно")).toHaveValue("4");
     expect(await page.evaluate(() => sessionStorage.getItem("limit"))).toBe("4");
   });
 
-  test("filtered bulk operations preserve hidden checked tasks", async ({page}) => {
+  test("filtered bulk operations preserve hidden checked tasks", async ({ page }) => {
     const search = page.getByPlaceholder("Поиск загрузок");
     const tools = page.getByTitle("Другие действия");
-    await page.getByText("beta.bin", {exact:true}).click({modifiers:["Control"]});
+    await page.getByText("beta.bin", { exact: true }).click({ modifiers: ["Control"] });
     await search.fill("alpha");
     await tools.click();
     await page.getByText("Отметить / снять видимые").click();
-    await expect(page.getByText("Открыть файл", {exact:false})).toBeDisabled();
-    await page.getByRole("button", {name:"Убрать отмеченные"}).click();
+    await expect(page.getByText("Открыть файл", { exact: false })).toBeDisabled();
+    await page.getByRole("button", { name: "Убрать отмеченные" }).click();
     await expect(page.getByRole("dialog")).toContainText("(1)");
-    await page.getByRole("button", {name:"Удалить только из списка",exact:true}).click();
+    await page.getByRole("button", { name: "Удалить только из списка", exact: true }).click();
     await search.clear();
     await expect(page.locator(".row")).toHaveCount(2);
-    await expect(page.getByText("beta.bin", {exact:true})).toBeVisible();
+    await expect(page.getByText("beta.bin", { exact: true })).toBeVisible();
     await tools.click();
     await expect(page.getByText("Отметить / снять видимые")).toContainText("1 / 2");
   });

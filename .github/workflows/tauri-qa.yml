@@ -11,6 +11,9 @@ on:
       - master
       - "feature/**"
 
+permissions:
+  contents: read
+
 jobs:
   frontend-quality:
     name: Frontend Quality
@@ -35,34 +38,41 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Validate version policy
+      - name: Version, format, ESLint, types, architecture, tests and builds
         env:
-          BRANCH_NAME: ${{ github.base_ref || github.ref_name }}
-        run: npm run check:version -- --branch "$BRANCH_NAME"
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Unit tests
-        run: npm run test
-
-      - name: Build
-        run: npm run build
-
-      - name: Storybook build
-        run: STORYBOOK_DISABLE_TELEMETRY=1 npm run storybook:build
+          VL_TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
+          STORYBOOK_DISABLE_TELEMETRY: "1"
+        run: npm run check:frontend:ci
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: E2E smoke
-        run: npm run e2e:smoke
+      - name: All functional E2E tests
+        run: npm run e2e -- --grep-invert "visual-regression.spec.ts"
 
-      - name: Queue behavior
-        run: npm run e2e -- tests/e2e/queue-grid-behavior.spec.ts
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: VoodooLoader.Tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Audit production packages (block high and critical)
+        run: npm run audit:runtime
+      - name: Report development tool advisories
+        continue-on-error: true
+        run: npm audit
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2
+        with:
+          tool: cargo-audit
+      - name: Report RustSec advisories
+        continue-on-error: true
+        run: cargo audit --file src-tauri/Cargo.lock
 
   visual-regression:
     name: Visual Regression (${{ matrix.os_label }})
@@ -139,7 +149,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: VoodooLoader.Tauri/src-tauri
+        working-directory: VoodooLoader.Tauri
 
     steps:
       - name: Checkout
@@ -147,9 +157,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
-      - name: Cargo check
-        run: cargo check --locked
-
-      - name: Cargo tests
-        run: cargo test --locked
+      - name: Rustfmt, Clippy and Cargo tests
+        run: npm run check:rust

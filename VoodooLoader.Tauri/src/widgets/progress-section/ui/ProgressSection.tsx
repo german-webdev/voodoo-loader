@@ -43,8 +43,8 @@ export function ProgressSection({
         <div className={styles.progressDetails}>
           <div>Status: {snapshot.isRunning ? "Running" : "Idle"}</div>
           <div>
-            Items: queued {progressStats.queued}, downloading {progressStats.downloading},
-            completed {progressStats.completed}, failed {progressStats.failed}
+            Items: queued {progressStats.queued}, downloading {progressStats.downloading}, completed{" "}
+            {progressStats.completed}, failed {progressStats.failed}
           </div>
           <div>Total size: {formatMb(progressStats.totalMb)}</div>
           <div>
@@ -52,7 +52,8 @@ export function ProgressSection({
             {formatMb(progressStats.remainingMb)}
           </div>
           <div>
-            Speed: {progressStats.active?.speed || "0 MB/s"} | ETA: {progressStats.active?.eta || "--"}
+            Speed: {progressStats.active?.speed || "0 MB/s"} | ETA:{" "}
+            {progressStats.active?.eta || "--"}
           </div>
         </div>
       ) : null}

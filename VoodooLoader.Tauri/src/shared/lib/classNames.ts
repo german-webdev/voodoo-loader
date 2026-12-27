@@ -24,8 +24,7 @@ export function bem(
       return;
     }
 
-    const modifierClass =
-      value === true ? `${base}--${name}` : `${base}--${name}-${String(value)}`;
+    const modifierClass = value === true ? `${base}--${name}` : `${base}--${name}-${String(value)}`;
     resolvedClasses.push(resolveCssModuleClass(styles, modifierClass));
   });
 

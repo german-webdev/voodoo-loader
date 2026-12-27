@@ -54,18 +54,24 @@ export function QueueSection({
     return Number.isFinite(parsed) ? parsed : fallback;
   }, []);
 
-  const onPanelResizeMove = useCallback((event: PointerEvent) => {
-    const state = resizeStateRef.current;
-    const panel = queuePanelRef.current;
-    if (!state || !panel) {
-      return;
-    }
+  const onPanelResizeMove = useCallback(
+    (event: PointerEvent) => {
+      const state = resizeStateRef.current;
+      const panel = queuePanelRef.current;
+      if (!state || !panel) {
+        return;
+      }
 
-    const nextHeight = Math.round(
-      Math.max(state.minHeight, Math.min(state.startHeight + (event.clientY - state.startY), state.maxHeight)),
-    );
-    panel.style.setProperty("--queue-panel-height", `${nextHeight}px`);
-  }, [queuePanelRef]);
+      const nextHeight = Math.round(
+        Math.max(
+          state.minHeight,
+          Math.min(state.startHeight + (event.clientY - state.startY), state.maxHeight),
+        ),
+      );
+      panel.style.setProperty("--queue-panel-height", `${nextHeight}px`);
+    },
+    [queuePanelRef],
+  );
 
   const detachResizeListeners = useCallback(() => {
     resizeListenersAbortRef.current?.abort();
@@ -111,11 +117,23 @@ export function QueueSection({
       detachResizeListeners();
       const listenersController = new AbortController();
       resizeListenersAbortRef.current = listenersController;
-      window.addEventListener("pointermove", onPanelResizeMove, { signal: listenersController.signal });
-      window.addEventListener("pointerup", onPanelResizeCommit, { signal: listenersController.signal });
-      window.addEventListener("pointercancel", onPanelResizeCommit, { signal: listenersController.signal });
+      window.addEventListener("pointermove", onPanelResizeMove, {
+        signal: listenersController.signal,
+      });
+      window.addEventListener("pointerup", onPanelResizeCommit, {
+        signal: listenersController.signal,
+      });
+      window.addEventListener("pointercancel", onPanelResizeCommit, {
+        signal: listenersController.signal,
+      });
     },
-    [detachResizeListeners, onPanelResizeCommit, onPanelResizeMove, queuePanelRef, readRootCssPixels],
+    [
+      detachResizeListeners,
+      onPanelResizeCommit,
+      onPanelResizeMove,
+      queuePanelRef,
+      readRootCssPixels,
+    ],
   );
 
   useEffect(() => {

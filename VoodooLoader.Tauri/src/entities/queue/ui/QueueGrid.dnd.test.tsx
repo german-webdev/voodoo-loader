@@ -35,8 +35,8 @@ jest.mock("@dnd-kit/core", () => {
         {children}
       </div>
     ),
-    PointerSensor: class { },
-    KeyboardSensor: class { },
+    PointerSensor: class {},
+    KeyboardSensor: class {},
     useSensor: () => ({}),
     useSensors: (...sensors: unknown[]) => sensors,
     closestCenter: () => null,

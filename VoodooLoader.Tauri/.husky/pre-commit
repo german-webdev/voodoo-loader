@@ -2,4 +2,4 @@
 set -e
 
 cd VoodooLoader.Tauri || exit 1
-npx lint-staged --no-stash --no-hide-partially-staged
+npm run check:staged
