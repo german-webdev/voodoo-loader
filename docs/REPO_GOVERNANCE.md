@@ -9,8 +9,9 @@ extensions and format-on-save settings.
 ## Local workflow
 
 - **pre-commit** runs lint-staged. ESLint fixes JS/TS, Prettier formats web
-  files and rustfmt formats staged Rust files. Leave lint-staged's backup and
-  partial-staging protection enabled.
+  files and rustfmt formats staged Rust files. If a file is partially staged,
+  the entire commit switches to check-only mode. Fix any reported issues
+  and stage the intended hunks again. Leave lint-staged's backup enabled.
 - **commit-msg** checks Conventional Commit titles such as
   `fix(queue): preserve paused downloads`. Git-generated merge, revert and
   autosquash titles are accepted.
