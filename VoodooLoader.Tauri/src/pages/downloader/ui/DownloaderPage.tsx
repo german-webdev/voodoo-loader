@@ -185,7 +185,7 @@ export function DownloaderPage() {
         </button>
         <div className="spacer" />
         <span className="hint">
-          {t("Симуляция · файлы не скачиваются", "Simulation · no files downloaded")}
+          {t("Загрузок", "Downloads")}: {d.items.length}
         </span>
         <button onClick={() => d.show("logs")}>
           <Icon name="list" />

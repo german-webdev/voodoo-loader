@@ -88,14 +88,14 @@ jobs:
           set -euo pipefail
           prefix="VoodooLoader-$VERSION"
           files=("$prefix-windows-x64-setup.exe" "$prefix-windows-x64-portable.zip"
-                 "$prefix-ubuntu-x64.deb" "$prefix-ubuntu-x64-portable.tar.gz")
+                 "$prefix-ubuntu-x64.deb" "$prefix-ubuntu-x64-portable.tar.gz" "aria2-1.37.0.tar.xz")
           for file in "${files[@]}"; do test -s "$file"; done
           sha256sum "${files[@]}" > SHA256SUMS.txt
           flags=(--latest)
           notes="Stable build from tested $CANDIDATE."
           if [[ "$CHANNEL" == beta ]]; then
             flags=(--prerelease --latest=false)
-            notes="Тестовая версия. Для установки: Windows — setup.exe, Ubuntu — .deb. Очередь имитирует загрузки, файлы не скачиваются. Устанавливается отдельно от стабильной версии."
+            notes="Тестовая версия. Для установки: Windows — setup.exe, Ubuntu — .deb. Встроен aria2c 1.37.0: прямые ссылки, локальные .torrent с выбором файлов и magnet (BitTorrent v1). Во время скачивания BitTorrent также раздаёт данные. Очередь не сохраняется при выходе. Устанавливается отдельно от стабильной версии."
           fi
           # A rerun retains its original SHA; check live refs immediately before publishing.
           test "$(gh api "repos/$GH_REPO/git/ref/heads/master" --jq .object.sha)" = "$GITHUB_SHA"

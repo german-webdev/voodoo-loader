@@ -19,10 +19,16 @@ function stage(root, version) {
   const read = (name) => fs.readFileSync(file(name), "utf8");
   const write = (name, value) => fs.writeFileSync(file(name), value);
   const pkg = JSON.parse(read("package.json"));
-  if (version === pkg.version) return;
+  const config = JSON.parse(read("src-tauri/tauri.conf.json"));
+  const suffix = process.platform === "linux" && version !== pkg.version ? "-beta" : "";
+  config.bundle.externalBin = ["binaries/voodoo-aria2c" + suffix];
+  config.bundle.resources = ["aria2-notices/*"];
+  if (version === pkg.version) {
+    write("src-tauri/tauri.conf.json", JSON.stringify(config, null, 2) + "\n");
+    return;
+  }
   assert.equal(plan(pkg.version, "beta", "v" + version), version);
   const lock = JSON.parse(read("package-lock.json"));
-  const config = JSON.parse(read("src-tauri/tauri.conf.json"));
   const base = pkg.version;
   pkg.version = lock.version = lock.packages[""].version = config.version = version;
   config.identifier += ".beta";

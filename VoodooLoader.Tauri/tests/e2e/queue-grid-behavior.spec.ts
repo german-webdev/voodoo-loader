@@ -119,7 +119,10 @@ function withTauriMocks() {
           state.snapshot.items = state.snapshot.items.filter((item) =>
             !item.selected || !(args?.ids as string[]).includes(item.id));
           return deepClone(state.snapshot);
+        case "inspect_torrent":
+          return {name:"folder",files:[["a.bin",524288],["b.bin",524288]]};
         case "add_queue_item":
+          sessionStorage.setItem("queued",JSON.stringify(args));
           state.snapshot.items.push({...state.snapshot.items[0], id: "added", fileName: "new.bin", status: "Queued"});
           return deepClone(state.snapshot);
         case "start_queue":
@@ -194,6 +197,20 @@ test.describe("queue grid behavior", () => {
     await page.addInitScript(withTauriMocks);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Все загрузки", exact: true })).toBeVisible();
+  });
+
+  test("torrent import sends the selected one-based indices",async({page})=>{
+    await page.getByRole("button",{name:"Добавить",exact:true}).click();
+    const modal=page.getByRole("dialog");
+    await modal.getByRole("button",{name:"Торрент"}).click();
+    await modal.locator('input[type="file"]').setInputFiles({name:"multi.torrent",mimeType:"application/x-bittorrent",buffer:Buffer.from("stub")});
+    await modal.getByRole("button",{name:"Снять все"}).click();
+    const queue=modal.getByRole("button",{name:"В очередь",exact:true});
+    await expect(queue).toBeDisabled();
+    await modal.getByRole("checkbox",{name:/b\.bin/}).check();
+    await queue.click();
+    await expect(modal).not.toBeVisible();
+    expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("queued")||"{}"))).toMatchObject({torrent:"c3R1Yg==",options:{selection:[2]}});
   });
 
   test("moves queued rows, preserves the selection and restores queue order", async ({ page }) => {

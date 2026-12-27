@@ -1,15 +1,17 @@
-use serde::{Deserialize, Serialize};
 use rfd::FileDialog;
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
+mod aria;
 mod task_control;
+mod worker;
 const QUEUE_SNAPSHOT_EVENT: &str = "queue://snapshot";
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct QueueItem {
     id: String,
@@ -25,6 +27,10 @@ struct QueueItem {
     priority: String,
     attempts: u32,
     created_order: u64,
+    #[serde(skip)]
+    options: aria::Options,
+    error: Option<String>,
+    path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,12 +54,12 @@ struct QueueSnapshot {
 #[derive(Default)]
 struct QueueStore {
     runtime: Mutex<QueueRuntime>,
+    exit: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Default)]
 struct QueueRuntime {
     next_id: u64,
-    ticker_active: bool,
     is_running: bool,
     is_paused: bool,
     max_simultaneous_downloads: u32,
@@ -111,7 +117,10 @@ fn priority_rank(priority: &str) -> u8 {
 
 fn file_name_from_url(url: &str) -> String {
     let without_fragment = url.split('#').next().unwrap_or(url);
-    let without_query = without_fragment.split('?').next().unwrap_or(without_fragment);
+    let without_query = without_fragment
+        .split('?')
+        .next()
+        .unwrap_or(without_fragment);
     let trimmed = without_query.trim().trim_end_matches('/');
     if let Some(last) = trimmed.rsplit('/').next() {
         if !last.is_empty() {
@@ -121,10 +130,7 @@ fn file_name_from_url(url: &str) -> String {
     "download.bin".to_string()
 }
 
-fn simulated_total_size_mb(seed: u64) -> u64 {
-    256 + (seed % 12) * 128
-}
-
+#[cfg(test)]
 fn format_total_size(mb: u64) -> String {
     if mb >= 1024 {
         format!("{:.1} GB", (mb as f64) / 1024.0)
@@ -174,135 +180,11 @@ fn emit_snapshot(app: &AppHandle, snapshot: &QueueSnapshot) -> Result<(), String
 
 fn reset_item_for_retry(item: &mut QueueItem) {
     item.status = "Queued".to_string();
+    item.error = None;
+    item.path = None;
     item.progress = 0.0;
     item.speed = "0 MB/s".to_string();
     item.eta = "--".to_string();
-}
-
-fn run_queue_tick(runtime: &mut QueueRuntime) {
-    if runtime.items.is_empty() {
-        return;
-    }
-
-    let max_active = if runtime.max_simultaneous_downloads == 0 {
-        usize::MAX
-    } else {
-        runtime.max_simultaneous_downloads as usize
-    };
-
-    let mut events: Vec<(String, String)> = Vec::new();
-
-    let mut downloading_count = runtime
-        .items
-        .iter()
-        .filter(|item| item.status.eq_ignore_ascii_case("downloading"))
-        .count();
-
-    if downloading_count < max_active {
-        for item in runtime.items.iter_mut() {
-            if downloading_count >= max_active {
-                break;
-            }
-            if item.status.eq_ignore_ascii_case("queued") {
-                item.status = "Downloading".to_string();
-                item.speed = "2.4 MB/s".to_string();
-                item.eta = "00:12".to_string();
-                downloading_count += 1;
-                events.push((
-                    "INFO".to_string(),
-                    format!("Started download: {}", item.file_name),
-                ));
-            }
-        }
-    }
-
-    for item in runtime.items.iter_mut() {
-        if !item.status.eq_ignore_ascii_case("downloading") {
-            continue;
-        }
-
-        let dynamic_step = 5.0 + ((item.created_order % 6) as f32 * 1.9);
-        item.progress = (item.progress + dynamic_step).clamp(0.0, 100.0);
-
-        let should_fail_once =
-            item.progress >= 55.0 && item.attempts == 0 && item.id.ends_with('3');
-        if should_fail_once {
-            item.status = "Failed".to_string();
-            item.speed = "0 MB/s".to_string();
-            item.eta = "--".to_string();
-            item.attempts += 1;
-            events.push((
-                "ERROR".to_string(),
-                format!("Failed: {} (simulated timeout)", item.file_name),
-            ));
-            continue;
-        }
-
-        if item.progress >= 100.0 {
-            item.progress = 100.0;
-            item.status = "Completed".to_string();
-            item.speed = "0 MB/s".to_string();
-            item.eta = "--".to_string();
-            events.push((
-                "SUCCESS".to_string(),
-                format!("Completed: {}", item.file_name),
-            ));
-            continue;
-        }
-
-        let speed_value = 1.4 + ((item.created_order % 7) as f32 * 0.35);
-        item.speed = format!("{speed_value:.1} MB/s");
-    }
-
-    for (level, message) in events {
-        push_log(runtime, &level, message);
-    }
-}
-
-fn spawn_queue_worker(app: AppHandle, store: Arc<QueueStore>) {
-    thread::spawn(move || loop {
-        thread::sleep(Duration::from_millis(900));
-
-        let (snapshot, should_break) = {
-            let mut runtime = store
-                .runtime
-                .lock()
-                .expect("queue runtime mutex should not be poisoned");
-
-            if !runtime.is_running {
-                runtime.ticker_active = false;
-                (snapshot_from_runtime(&runtime), true)
-            } else {
-                run_queue_tick(&mut runtime);
-                let has_active = runtime.items.iter().any(|it| is_active_status(&it.status));
-                if !has_active {
-                    runtime.is_running = false;
-                    runtime.ticker_active = false;
-                    let has_failed = runtime
-                        .items
-                        .iter()
-                        .any(|it| it.status.eq_ignore_ascii_case("failed"));
-                    if has_failed {
-                        push_log(
-                            &mut runtime,
-                            "WARN",
-                            "Queue stopped: some items failed".to_string(),
-                        );
-                    } else {
-                        push_log(&mut runtime, "INFO", "Queue finished".to_string());
-                    }
-                    (snapshot_from_runtime(&runtime), true)
-                } else {
-                    (snapshot_from_runtime(&runtime), false)
-                }
-            }
-        };
-
-        let _ = emit_snapshot(&app, &snapshot);
-        if should_break {
-            break;
-        }
-    });
 }
 
 fn shell_quote(value: &str) -> String {
@@ -358,6 +240,92 @@ fn queue_snapshot(state: State<'_, Arc<QueueStore>>) -> QueueSnapshot {
     snapshot_from_runtime(&runtime)
 }
 
+fn insert_tasks(
+    store: &QueueStore,
+    urls: Vec<String>,
+    destination: String,
+    options: aria::Options,
+) -> Result<QueueSnapshot, String> {
+    if urls.is_empty() || urls.len() > 10000 {
+        return Err("Укажите от 1 до 10000 ссылок".into());
+    }
+    if !std::path::Path::new(&destination).is_absolute()
+        || destination.chars().any(char::is_control)
+    {
+        return Err("Выберите папку с абсолютным путём".into());
+    }
+    if options.user_agent.chars().any(char::is_control) {
+        return Err("Некорректный User-Agent".into());
+    }
+    let mut tasks = vec![];
+    for url in urls {
+        let file_name = if let Some(data) = &options.torrent {
+            let info = aria::parse(data)?;
+            if options
+                .selection
+                .iter()
+                .any(|i| *i == 0 || *i > info.files.len())
+            {
+                return Err("Нет такого файла в раздаче".into());
+            }
+            info.name
+        } else {
+            aria::validate_url(&url)?;
+            if url.starts_with("magnet:") {
+                url::Url::parse(&url)
+                    .unwrap()
+                    .query_pairs()
+                    .find(|(k, _)| k == "dn")
+                    .map(|(_, v)| v.into_owned())
+                    .unwrap_or("Magnet".to_owned())
+            } else if let Some(name) = &options.file_name {
+                if !aria::safe_name(name) {
+                    return Err("Недопустимое имя файла".into());
+                }
+                name.clone()
+            } else {
+                file_name_from_url(&url)
+            }
+        };
+        tasks.push(QueueItem {
+            file_name,
+            url,
+            destination: destination.clone(),
+            status: "Queued".into(),
+            speed: "0 MB/s".into(),
+            eta: "--".into(),
+            total_size: "—".into(),
+            priority: "Medium".into(),
+            options: options.clone(),
+            ..Default::default()
+        });
+    }
+    let mut q = store.runtime.lock().map_err(|_| "Queue unavailable")?;
+    let count = q.items.len();
+    for mut x in tasks {
+        if q.items.iter().any(|r| {
+            !is_retryable_status(&r.status)
+                && r.status != "Completed"
+                && r.destination == x.destination
+                && r.url == x.url
+                && r.options.torrent == x.options.torrent
+                && r.options.file_name == x.options.file_name
+        }) {
+            continue;
+        }
+        q.next_id += 1;
+        x.id = format!("q-{:06}", q.next_id);
+        x.created_order = q.next_id;
+        q.items.push(x);
+    }
+    let added = q.items.len() - count;
+    if added == 0 {
+        return Err("Уже в очереди".into());
+    }
+    push_log(&mut q, "INFO", format!("Добавлено: {added}"));
+    Ok(snapshot_from_runtime(&q))
+}
+
 #[tauri::command]
 fn add_queue_item(
     app: AppHandle,
@@ -365,52 +333,20 @@ fn add_queue_item(
     url: String,
     destination: String,
     file_name: Option<String>,
+    options: Option<aria::Options>,
+    torrent: Option<String>,
 ) -> Result<QueueSnapshot, String> {
-    if url.trim().is_empty() {
-        return Err("URL cannot be empty".to_string());
-    }
-
-    let snapshot = {
-        let mut runtime = state
-            .runtime
-            .lock()
-            .map_err(|_| "queue runtime lock failed".to_string())?;
-
-        runtime.next_id += 1;
-        let next_id = runtime.next_id;
-        let total_size = format_total_size(simulated_total_size_mb(next_id));
-        let resolved_file_name = file_name
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .map(|v| v.trim().to_string())
-            .unwrap_or_else(|| file_name_from_url(&url));
-
-        runtime.items.push(QueueItem {
-            id: format!("q-{0:06}", next_id),
-            selected: false,
-            file_name: resolved_file_name.clone(),
-            url: url.trim().to_string(),
-            destination: destination.trim().to_string(),
-            status: "Queued".to_string(),
-            progress: 0.0,
-            speed: "0 MB/s".to_string(),
-            eta: "--".to_string(),
-            total_size,
-            priority: "Medium".to_string(),
-            attempts: 0,
-            created_order: next_id,
-        });
-
-        push_log(
-            &mut runtime,
-            "INFO",
-            format!("Added to queue: {resolved_file_name}"),
-        );
-        snapshot_from_runtime(&runtime)
+    let mut opts = options.unwrap_or_default();
+    opts.file_name = file_name;
+    let url = if let Some(data) = torrent {
+        opts.torrent = Some(Arc::new(data));
+        "local.torrent".into()
+    } else {
+        url.trim().to_owned()
     };
-
-    emit_snapshot(&app, &snapshot)?;
-    Ok(snapshot)
+    let result = insert_tasks(&state, vec![url], destination, opts)?;
+    let _ = emit_snapshot(&app, &result);
+    Ok(result)
 }
 
 #[tauri::command]
@@ -419,49 +355,94 @@ fn add_queue_items_from_text(
     state: State<'_, Arc<QueueStore>>,
     text: String,
     destination: String,
+    options: Option<aria::Options>,
 ) -> Result<QueueSnapshot, String> {
-    let urls = parse_url_lines(&text);
-    if urls.is_empty() {
-        return Err("No valid URLs found in input text".to_string());
-    }
+    let result = insert_tasks(
+        &state,
+        parse_url_lines(&text),
+        destination,
+        options.unwrap_or_default(),
+    )?;
+    let _ = emit_snapshot(&app, &result);
+    Ok(result)
+}
 
-    let snapshot = {
-        let mut runtime = state
-            .runtime
-            .lock()
-            .map_err(|_| "queue runtime lock failed".to_string())?;
+#[tauri::command]
+fn downloads_folder(app: AppHandle) -> Result<String, String> {
+    app.path()
+        .download_dir()
+        .map(|p| p.join("Voodoo Loader").display().to_string())
+        .map_err(|e| e.to_string())
+}
 
-        for url in urls.iter() {
-            runtime.next_id += 1;
-            let next_id = runtime.next_id;
-            let total_size = format_total_size(simulated_total_size_mb(next_id));
-            runtime.items.push(QueueItem {
-                id: format!("q-{0:06}", next_id),
-                selected: false,
-                file_name: file_name_from_url(url),
-                url: url.clone(),
-                destination: destination.trim().to_string(),
-                status: "Queued".to_string(),
-                progress: 0.0,
-                speed: "0 MB/s".to_string(),
-                eta: "--".to_string(),
-                total_size,
-                priority: "Medium".to_string(),
-                attempts: 0,
-                created_order: next_id,
-            });
-        }
-
-        push_log(
-            &mut runtime,
-            "INFO",
-            format!("Imported {} URL(s) from text", urls.len()),
-        );
-        snapshot_from_runtime(&runtime)
+#[tauri::command]
+fn open_result(
+    app: AppHandle,
+    state: State<'_, Arc<QueueStore>>,
+    id: String,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let (path, dir) = {
+        let q = state.runtime.lock().map_err(|_| "Queue unavailable")?;
+        let x = q
+            .items
+            .iter()
+            .find(|x| x.id == id && x.status == "Completed")
+            .ok_or("Загрузка не завершена")?;
+        (x.path.clone().ok_or("Нет файла")?, x.destination.clone())
     };
+    let target = std::fs::canonicalize(&path).map_err(|_| "Нет файла")?;
+    if !target.is_file()
+        || !target.starts_with(std::fs::canonicalize(dir).map_err(|_| "Нет папки")?)
+    {
+        return Err("Проверьте путь".into());
+    }
+    let ext = target
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if !matches!(
+        ext.as_str(),
+        "png"
+            | "jpeg"
+            | "jpg"
+            | "webp"
+            | "gif"
+            | "mp4"
+            | "mp3"
+            | "avi"
+            | "mkv"
+            | "wav"
+            | "flac"
+            | "ogg"
+            | "pdf"
+            | "txt"
+            | "zip"
+            | "7z"
+            | "rar"
+            | "webm"
+            | "mov"
+    ) {
+        return app
+            .opener()
+            .reveal_item_in_dir(path)
+            .map_err(|e| e.to_string());
+    }
+    app.opener()
+        .open_path(path, None::<&str>)
+        .map_err(|e| e.to_string())
+}
 
-    emit_snapshot(&app, &snapshot)?;
-    Ok(snapshot)
+#[tauri::command]
+fn open_folder(app: AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !std::path::Path::new(&path).is_dir() {
+        return Err("Папка ещё не создана".into());
+    }
+    app.opener()
+        .open_path(path, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -483,11 +464,7 @@ fn remove_queue_item(
         }
 
         if before == runtime.items.len() {
-            push_log(
-                &mut runtime,
-                "WARN",
-                format!("Queue item not found: {id}"),
-            );
+            push_log(&mut runtime, "WARN", format!("Queue item not found: {id}"));
         } else {
             push_log(&mut runtime, "INFO", format!("Removed item: {id}"));
         }
@@ -583,14 +560,20 @@ fn remove_failed_items(
             .map_err(|_| "queue runtime lock failed".to_string())?;
 
         let before = runtime.items.len();
-        runtime.items.retain(|item| !is_retryable_status(&item.status));
+        runtime
+            .items
+            .retain(|item| !is_retryable_status(&item.status));
         if runtime.items.is_empty() {
             runtime.is_paused = false;
         }
         let removed = before.saturating_sub(runtime.items.len());
 
         if removed == 0 {
-            push_log(&mut runtime, "WARN", "No failed items to remove".to_string());
+            push_log(
+                &mut runtime,
+                "WARN",
+                "No failed items to remove".to_string(),
+            );
         } else {
             push_log(
                 &mut runtime,
@@ -669,14 +652,20 @@ fn remove_selected_items(
             .map_err(|_| "queue runtime lock failed".to_string())?;
 
         let before = runtime.items.len();
-        runtime.items.retain(|item| !item.selected || !ids.contains(&item.id));
+        runtime
+            .items
+            .retain(|item| !item.selected || !ids.contains(&item.id));
         if runtime.items.is_empty() {
             runtime.is_paused = false;
         }
         let removed = before.saturating_sub(runtime.items.len());
 
         if removed == 0 {
-            push_log(&mut runtime, "WARN", "No selected items to remove".to_string());
+            push_log(
+                &mut runtime,
+                "WARN",
+                "No selected items to remove".to_string(),
+            );
         } else {
             push_log(
                 &mut runtime,
@@ -713,7 +702,11 @@ fn retry_selected_items(
         }
 
         if retried_count == 0 {
-            push_log(&mut runtime, "WARN", "No selected failed items to retry".to_string());
+            push_log(
+                &mut runtime,
+                "WARN",
+                "No selected failed items to retry".to_string(),
+            );
         } else {
             push_log(
                 &mut runtime,
@@ -934,11 +927,27 @@ fn sort_queue(
         let key = sort_by.trim().to_ascii_lowercase();
         if key == "extension" {
             runtime.items.sort_by(|a, b| {
-                let ext_a = a.file_name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-                let ext_b = b.file_name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-                ext_a.cmp(&ext_b).then(a.created_order.cmp(&b.created_order))
+                let ext_a = a
+                    .file_name
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let ext_b = b
+                    .file_name
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                ext_a
+                    .cmp(&ext_b)
+                    .then(a.created_order.cmp(&b.created_order))
             });
-            push_log(&mut runtime, "INFO", "Queue sorted by extension".to_string());
+            push_log(
+                &mut runtime,
+                "INFO",
+                "Queue sorted by extension".to_string(),
+            );
         } else if key == "priority" {
             runtime.items.sort_by(|a, b| {
                 priority_rank(&a.priority)
@@ -948,7 +957,11 @@ fn sort_queue(
             push_log(&mut runtime, "INFO", "Queue sorted by priority".to_string());
         } else {
             runtime.items.sort_by_key(|item| item.created_order);
-            push_log(&mut runtime, "INFO", "Queue sorted by date added".to_string());
+            push_log(
+                &mut runtime,
+                "INFO",
+                "Queue sorted by date added".to_string(),
+            );
         }
 
         snapshot_from_runtime(&runtime)
@@ -964,64 +977,22 @@ fn start_queue(
     state: State<'_, Arc<QueueStore>>,
     max_simultaneous_downloads: Option<u32>,
 ) -> Result<QueueSnapshot, String> {
-    let should_spawn = {
-        let mut runtime = state
-            .runtime
-            .lock()
-            .map_err(|_| "queue runtime lock failed".to_string())?;
-
+    let snapshot = {
+        let mut runtime = state.runtime.lock().map_err(|_| "Queue unavailable")?;
         if let Some(max) = max_simultaneous_downloads {
             runtime.max_simultaneous_downloads = max;
         }
         runtime.is_paused = false;
-
-        if runtime.items.is_empty() {
-            push_log(
-                &mut runtime,
-                "WARN",
-                "Start ignored: queue is empty".to_string(),
-            );
-            false
-        } else if !runtime.items.iter().any(|it| is_active_status(&it.status)) {
-            push_log(
-                &mut runtime,
-                "WARN",
-                "Start ignored: no queued items (retry failed first)".to_string(),
-            );
-            runtime.is_running = false;
-            false
-        } else {
-            runtime.is_running = true;
-            push_log(&mut runtime, "INFO", "Queue started".to_string());
-            if runtime.ticker_active {
-                false
-            } else {
-                runtime.ticker_active = true;
-                true
-            }
-        }
-    };
-
-    let snapshot = {
-        let runtime = state
-            .runtime
-            .lock()
-            .map_err(|_| "queue runtime lock failed".to_string())?;
+        runtime.is_running = runtime.items.iter().any(|it| is_active_status(&it.status));
         snapshot_from_runtime(&runtime)
     };
-    if should_spawn {
-        spawn_queue_worker(app.clone(), state.inner().clone());
-    }
     let _ = emit_snapshot(&app, &snapshot);
 
     Ok(snapshot)
 }
 
 #[tauri::command]
-fn pause_queue(
-    app: AppHandle,
-    state: State<'_, Arc<QueueStore>>,
-) -> Result<QueueSnapshot, String> {
+fn pause_queue(app: AppHandle, state: State<'_, Arc<QueueStore>>) -> Result<QueueSnapshot, String> {
     let snapshot = {
         let mut runtime = state
             .runtime
@@ -1104,10 +1075,7 @@ fn clear_logs(app: AppHandle, state: State<'_, Arc<QueueStore>>) -> Result<Queue
 }
 
 #[tauri::command]
-fn clear_queue(
-    app: AppHandle,
-    state: State<'_, Arc<QueueStore>>,
-) -> Result<QueueSnapshot, String> {
+fn clear_queue(app: AppHandle, state: State<'_, Arc<QueueStore>>) -> Result<QueueSnapshot, String> {
     let snapshot = {
         let mut runtime = state
             .runtime
@@ -1221,10 +1189,14 @@ fn build_preview_command(input: PreviewCommandInput) -> Result<String, String> {
 pub fn run() {
     let store = Arc::<QueueStore>::default();
 
-    tauri::Builder::default()
-        .manage(store)
+    let app = tauri::Builder::default()
+        .manage(store.clone())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            aria::inspect_torrent,
+            downloads_folder,
+            open_result,
+            open_folder,
             task_control::control_task,
             queue_snapshot,
             add_queue_item,
@@ -1251,8 +1223,17 @@ pub fn run() {
             pick_file,
             build_preview_command
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error while running tauri application");
+    let mut handle = Some(worker::spawn(app.handle().clone(), store.clone()));
+    app.run(move |_, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            store.exit.store(true, std::sync::atomic::Ordering::Release);
+            if let Some(h) = handle.take() {
+                let _ = h.join();
+            }
+        }
+    });
 }
 
 #[cfg(test)]
@@ -1339,6 +1320,7 @@ mod tests {
                 priority: "Medium".to_string(),
                 attempts: 0,
                 created_order: 1,
+                ..Default::default()
             },
             QueueItem {
                 id: "q-2".to_string(),
@@ -1354,6 +1336,7 @@ mod tests {
                 priority: "Medium".to_string(),
                 attempts: 0,
                 created_order: 2,
+                ..Default::default()
             },
             QueueItem {
                 id: "q-3".to_string(),
@@ -1369,6 +1352,7 @@ mod tests {
                 priority: "Medium".to_string(),
                 attempts: 0,
                 created_order: 3,
+                ..Default::default()
             },
             QueueItem {
                 id: "q-4".to_string(),
@@ -1384,6 +1368,7 @@ mod tests {
                 priority: "Medium".to_string(),
                 attempts: 0,
                 created_order: 4,
+                ..Default::default()
             },
         ];
 

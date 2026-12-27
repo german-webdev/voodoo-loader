@@ -57,6 +57,9 @@ export const downloaderSlice = createSlice({
   name: "downloader",
   initialState,
   reducers: {
+    resolveDefaultFolder: (state, action: PayloadAction<string>) => {
+      if (state.destination === DEFAULT_DESTINATION) state.destination = action.payload;
+    },
     setUrlInput: (state, action: PayloadAction<string>) => {
       state.urlInput = action.payload;
     },

@@ -6,7 +6,7 @@ import mark from "./art/mark.svg";
 
 function Status({ d, r }: { d: Desktop; r: Row }) {
   return (
-    <span className={"status " + r.kind}>
+    <span className={"status " + r.kind} title={r.error}>
       <Icon name={r.kind} size={15} />
       {d.label(r)}
     </span>
@@ -98,6 +98,12 @@ export function QueueMenu({ d }: { d: Desktop }) {
         <Icon name={r.kind === "down" ? "pause" : "play"} />
         {d.actionName(r)}
       </button>
+      {r.path && r.kind === "done" && (
+        <button onClick={() => void page.openSelectedFile(r.id)}>
+          <Icon name="play" />
+          {t("Открыть файл", "Open file")}
+        </button>
+      )}
       {r.rank > 0 && (
         <>
           <button onClick={() => void page.control("pause", r.id)}>
@@ -147,6 +153,7 @@ export function Inspector({ d }: { d: Desktop }) {
         </div>
       </div>
       <h3>{r.fileName}</h3>
+      {r.error && <small className="error">{r.error}</small>}
       <Status d={d} r={r} />
       <dl>
         <dt>{t("Размер", "Size")}</dt>

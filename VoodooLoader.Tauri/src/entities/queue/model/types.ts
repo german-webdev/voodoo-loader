@@ -6,6 +6,8 @@ export type QueueSortBy = "added" | "extension" | "priority";
 export type QueuePriority = "High" | "Medium" | "Low";
 
 export interface QueueItem {
+  path?: string;
+  error?: string;
   id: string;
   selected: boolean;
   fileName: string;
