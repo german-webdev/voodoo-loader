@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><title>Voodoo Loader · Знаки</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #e6f4f3;
+      background: #0b141a;
+      font:
+        16px/1.5 "Segoe UI",
+        sans-serif;
+    }
+    main {
+      max-width: 1180px;
+      padding: 34px 5%;
+      margin: auto;
+    }
+    header,
+    section,
+    .sample,
+    a {
+      display: flex;
+      align-items: center;
+    }
+    header {
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+    h1 {
+      font-size: 27px;
+      font-weight: 600;
+      letter-spacing: -0.7px;
+      margin: 0;
+    }
+    header span,
+    p {
+      color: #a7bac7;
+    }
+    section {
+      border-top: 1px solid #32404a;
+      min-height: 188px;
+      padding: 20px 0;
+      gap: 4%;
+    }
+    .symbol {
+      width: 12%;
+      max-width: 122px;
+    }
+    .lock {
+      width: 40%;
+      display: flex;
+      align-items: center;
+      gap: 4%;
+    }
+    .lock img {
+      width: 80%;
+    }
+    .lock img:first-child {
+      width: 14%;
+    }
+    .sample {
+      gap: 16px;
+      color: #99b2b1;
+      font-size: 12px;
+    }
+    .sample span {
+      display: grid;
+      justify-items: center;
+      gap: 6px;
+      align-items: center;
+    }
+    .sample img {
+      object-fit: contain;
+      height: 46px;
+    }
+    .copy {
+      flex: 1;
+    }
+    h2 {
+      font-size: 19px;
+      margin: 0;
+      font-weight: 600;
+    }
+    b {
+      color: #a5ee8c;
+      margin-right: 8px;
+      font-size: 14px;
+    }
+    p {
+      font-size: 14px;
+      margin: 6px 0 11px;
+    }
+    a {
+      color: #b4a2ff;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    @media (max-width: 870px) {
+      .sample {
+        display: none;
+      }
+      .lock {
+        width: 50%;
+      }
+    }
+    @media (max-width: 620px) {
+      section,
+      header {
+        flex-wrap: wrap;
+      }
+      .lock {
+        width: 78%;
+      }
+      .copy {
+        min-width: 100%;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1>Voodoo Loader</h1>
+      <span>Знак и надпись · варианты для шапки и трея</span>
+    </header>
+    <section>
+      <img class="symbol" src="mark-1.svg" alt="Печать" />
+      <div class="lock">
+        <img src="mark-1.svg" alt="" /><img
+          src="type-1.svg"
+          alt="Voodoo Loader"
+        />
+      </div>
+      <div class="sample">
+        <span><img src="mark-1.svg" width="16" alt="" />16</span
+        ><span><img src="mark-1.svg" width="24" alt="" />24</span
+        ><span><img src="mark-1.svg" width="40" alt="" />40</span>
+      </div>
+      <div class="copy">
+        <h2><b>01</b>Печать</h2>
+        <p>
+          Из разных источников — в один файл. Звезда из зрачка повторяется в
+          «oo».
+        </p>
+        <a href="index.html?mark=1&drawer=1">Посмотреть в макете →</a>
+      </div>
+    </section>
+    <section>
+      <img class="symbol" src="mark-2.svg" alt="Портал" />
+      <div class="lock">
+        <img src="mark-2.svg" alt="" /><img
+          src="type-2.svg"
+          alt="Voodoo Loader"
+        />
+      </div>
+      <div class="sample">
+        <span><img src="mark-2.svg" width="16" alt="" />16</span
+        ><span><img src="mark-2.svg" width="24" alt="" />24</span
+        ><span><img src="mark-2.svg" width="40" alt="" />40</span>
+      </div>
+      <div class="copy">
+        <h2><b>02</b>Портал</h2>
+        <p>
+          Кольцо размыкается, молния проходит насквозь. Самый резкий наклон
+          букв.
+        </p>
+        <a href="index.html?mark=2&drawer=1">Посмотреть в макете →</a>
+      </div>
+    </section>
+    <section>
+      <img class="symbol" src="mark-3.svg" alt="Дух потока" />
+      <div class="lock">
+        <img src="mark-3.svg" alt="" /><img
+          src="type-3.svg"
+          alt="Voodoo Loader"
+        />
+      </div>
+      <div class="sample">
+        <span><img src="mark-3.svg" width="16" alt="" />16</span
+        ><span><img src="mark-3.svg" width="24" alt="" />24</span
+        ><span><img src="mark-3.svg" width="40" alt="" />40</span>
+      </div>
+      <div class="copy">
+        <h2><b>03</b>Дух потока</h2>
+        <p>
+          Хвост кометы и глаза-крестики. Отсылка к первой кукле, но уже в
+          движении.
+        </p>
+        <a href="index.html?mark=3&drawer=1">Посмотреть в макете →</a>
+      </div>
+    </section>
+  </main>
+</html>

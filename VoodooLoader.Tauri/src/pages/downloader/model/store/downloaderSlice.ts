@@ -77,6 +77,7 @@ export const downloaderSlice = createSlice({
       state.settingsDraft = { ...state.settingsDraft, ...action.payload };
     },
     setSnapshot: (state, action: PayloadAction<QueueSnapshot>) => {
+      if ((action.payload.revision ?? 0) < (state.snapshot.revision ?? 0)) return;
       state.snapshot = action.payload;
     },
     setActionError: (state, action: PayloadAction<string | null>) => {

@@ -1,0 +1,1306 @@
+.a2 * {
+  box-sizing: border-box;
+}
+.a2 {
+  --bg: #101819;
+  --panel: #142020;
+  --raise: #1c2a2a;
+  --line: #283736;
+  --ink: #f2f7f5;
+  --dim: #a1b5b2;
+  --accent: #bcf783;
+  --tint: #243e32;
+  --aqua: #69decb;
+  --amber: #f7c37a;
+  --bad: #ff9291;
+  --lilac: #c4acf9;
+  --track: #344341;
+  --left: 215px;
+  --right: 264px;
+  --pad: 24px;
+  color-scheme: dark;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font:
+    14px/1.4 "Segoe UI",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+.a2 button,
+.a2 input,
+.a2 textarea,
+.a2 select {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  min-width: 0;
+}
+.a2 button,
+.a2 summary,
+.a2 select {
+  cursor: pointer;
+}
+.a2 button,
+.a2 i,
+.a2 header,
+.a2 footer,
+.a2 .brand,
+.a2 .caption,
+.a2 .search,
+.a2 .actions,
+.a2 .toolbar,
+.a2 .pair,
+.a2 .detailTop,
+.a2 .modalTitle,
+.a2 .bottom,
+.a2 .segments,
+.a2 .inline,
+.a2 .files label,
+.a2 footer span,
+.a2 .status,
+.a2 .meter,
+.a2 .space {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.a2 button {
+  border-radius: 8px;
+  white-space: nowrap;
+  justify-content: center;
+  height: 36px;
+  padding: 0 10px;
+  font-weight: 500;
+  transition: background 0.12s;
+}
+.a2 button:hover {
+  background: var(--raise);
+  color: var(--ink);
+}
+.a2 button:active {
+  transform: translateY(1px);
+}
+.a2 :focus-visible,
+.a2 .search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.a2 svg {
+  flex: none;
+}
+.a2 .spacer {
+  flex: 1;
+}
+.a2 .primary {
+  padding: 0 18px;
+  font-weight: 650;
+  background: var(--accent);
+  color: var(--bg);
+  height: 39px;
+}
+.a2 .primary:hover {
+  background: color-mix(in srgb, var(--accent), white 16%);
+  color: var(--bg);
+}
+.a2 .secondary {
+  background: var(--raise);
+  padding: 0 13px;
+  border: 1px solid var(--track);
+}
+.a2 .secondary:hover {
+  background: var(--track);
+}
+.a2 header {
+  height: 64px;
+  flex: none;
+  padding: 0 20px;
+  gap: 9px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.a2 .brand {
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -0.7px;
+  gap: 0;
+}
+.a2 .brand svg {
+  color: var(--accent);
+  margin-right: 8px;
+}
+.a2 .brand span {
+  margin-left: 5px;
+  color: var(--accent);
+  font-weight: 550;
+}
+.a2 .search {
+  width: clamp(200px, 24vw, 380px);
+  padding: 0 10px;
+  height: 35px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  margin-right: 10px;
+}
+.a2 .search input {
+  flex: 1;
+  outline: none;
+}
+.a2 ::placeholder,
+.a2 small,
+.a2 .hint,
+.a2 .search,
+.a2 .caption,
+.a2 footer,
+.a2 .detailTop,
+.a2 .modalTitle button {
+  color: var(--dim);
+}
+.a2 input::placeholder {
+  color: var(--dim);
+}
+.a2 kbd {
+  font:
+    12px "Segoe UI",
+    sans-serif;
+}
+.a2 .caption {
+  margin-left: 12px;
+  padding-left: 22px;
+  border-left: 1px solid var(--track);
+  gap: 25px;
+  height: 22px;
+}
+.a2 header button {
+  padding: 0;
+  width: 34px;
+}
+.a2 .notified {
+  position: relative;
+}
+.a2 .notified:after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.a2 #workspace,
+.a2 main,
+.a2 #content,
+.a2 #queue {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.a2 #rail {
+  width: var(--left);
+  padding: 22px 14px;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  overflow: auto;
+}
+.a2 main,
+.a2 #queue {
+  flex-direction: column;
+}
+.a2 nav {
+  display: grid;
+  gap: 3px;
+  margin-top: 22px;
+}
+.a2 nav + nav {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.a2 nav button {
+  color: var(--dim);
+  gap: 11px;
+  justify-content: flex-start;
+  height: 38px;
+}
+.a2 nav small,
+.a2 #tabs small {
+  margin-left: auto;
+  font-size: 12px;
+  color: inherit;
+}
+.a2 button[aria-pressed="true"],
+.a2 .chosen {
+  color: var(--accent);
+  background: var(--tint);
+}
+.a2 nav button[aria-pressed="true"] {
+  font-weight: 600;
+}
+.a2 .art {
+  flex: 1;
+  position: relative;
+  margin: 8px 0;
+}
+.a2 .doll {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 218px;
+  object-fit: contain;
+}
+.a2 .art img {
+  position: absolute;
+  inset: 0;
+}
+.a2 .plum .doll {
+  filter: hue-rotate(256deg) saturate(0.95);
+}
+.a2 .space {
+  font-size: 13px;
+  flex-wrap: wrap;
+  color: var(--dim);
+  padding: 0 7px;
+  gap: 6px;
+}
+.a2 .space b {
+  font-weight: 400;
+  margin-left: auto;
+}
+.a2 .bar {
+  height: 5px;
+  background: var(--track);
+  border-radius: 4px;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+}
+.a2 .bar span {
+  display: block;
+  border-radius: inherit;
+  height: 100%;
+  background: currentColor;
+}
+.a2 .space .bar {
+  margin-top: 4px;
+  height: 4px;
+}
+.a2.slim {
+  --left: 74px;
+}
+.a2.slim nav span,
+.a2.slim nav small,
+.a2.slim .art,
+.a2.slim .space {
+  display: none;
+}
+.a2.slim nav button {
+  justify-content: center;
+}
+.a2 .toolbar {
+  padding: 0 var(--pad);
+  height: 81px;
+  flex: none;
+  gap: 10px;
+}
+.a2 h1,
+.a2 h2,
+.a2 h3 {
+  margin: 0;
+  line-height: 1.2;
+  font-weight: 630;
+}
+.a2 h1 {
+  font-size: 23px;
+  letter-spacing: -0.45px;
+}
+.a2 h2 {
+  font-size: 21px;
+}
+.a2 .toolbar button:first-child:not(.primary) {
+  padding: 0 4px;
+  color: var(--dim);
+}
+.a2 .toolbar button:last-child {
+  padding: 0;
+  width: 38px;
+}
+.a2 [hidden] {
+  display: none !important;
+}
+.a2 .grid {
+  display: grid;
+  align-items: center;
+  padding: 0 var(--pad);
+  column-gap: 13px;
+  grid-template-columns:
+    minmax(135px, 1fr) 8% 13% minmax(100px, 17%)
+    11% 9% 67px;
+}
+.a2 #columns {
+  height: 39px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.a2 #columns button {
+  font-size: 12px;
+  padding: 0;
+  justify-content: start;
+  color: var(--dim);
+  gap: 4px;
+}
+.a2 #columns button:hover {
+  color: var(--accent);
+  background: none;
+}
+.a2 #list {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
+  container-type: size;
+}
+.a2 .row {
+  height: clamp(48px, 7.25vh, 64px);
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+.a2 .row:hover {
+  background: var(--panel);
+}
+.a2 .row.selected {
+  background: color-mix(in srgb, var(--tint) 78%, var(--bg));
+  box-shadow: inset 3px 0 var(--accent);
+}
+.a2 .filename {
+  justify-content: flex-start;
+  padding: 0;
+  gap: 11px;
+  color: var(--ink);
+  height: 40px;
+}
+.a2 .filename:hover {
+  background: none;
+  color: var(--accent);
+}
+.a2 .filename strong {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 550;
+}
+.a2 .file {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  font-size: 10px;
+  font-weight: 750;
+  color: var(--aqua);
+}
+.a2 .file.iso,
+.a2 .file.mkv,
+.a2 .file.mp4 {
+  color: var(--lilac);
+}
+.a2 .file.zip,
+.a2 .file.\37 z {
+  color: var(--amber);
+}
+.a2 .file.app,
+.a2 .file.exe {
+  color: #92c4fa;
+}
+.a2 .row .actions {
+  gap: 2px;
+  justify-content: end;
+}
+.a2 .actions button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.a2 .actions button:hover {
+  background: var(--track);
+  color: var(--ink);
+}
+.a2 .down,
+.a2 .meter.down .bar,
+.a2 .bar.down,
+.a2 .rate.down {
+  color: var(--accent);
+}
+.a2 .up,
+.a2 .done,
+.a2 .meter.up .bar,
+.a2 .bar.up,
+.a2 .meter.done .bar,
+.a2 .bar.done {
+  color: var(--aqua);
+}
+.a2 .pause,
+.a2 .meter.pause .bar,
+.a2 .bar.pause {
+  color: var(--amber);
+}
+.a2 .error,
+.a2 .meter.error .bar,
+.a2 .bar.error {
+  color: var(--bad);
+}
+.a2 .meter {
+  font-size: 12px;
+  color: var(--dim);
+  display: grid;
+  grid-template-columns: 1fr 32px;
+  text-align: right;
+}
+.a2 .status,
+.a2 .rate {
+  white-space: nowrap;
+  gap: 6px;
+}
+.a2 .rate,
+.a2 .rate.done,
+.a2 .rate.pause,
+.a2 .rate.error {
+  color: var(--dim);
+}
+.a2 .rate.up {
+  color: var(--aqua);
+}
+.a2 footer {
+  height: 46px;
+  flex: none;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  gap: 10px;
+  padding: 0 20px;
+}
+.a2 footer span {
+  gap: 4px;
+}
+.a2 footer span:first-child {
+  margin-right: 12px;
+}
+.a2 footer .hint {
+  border-right: 1px solid var(--track);
+  padding-right: 14px;
+}
+.a2 footer button {
+  padding: 0 8px;
+  height: 30px;
+}
+.a2 #inspector {
+  width: var(--right);
+  flex: none;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  padding: 14px 20px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.a2 .pair,
+.a2 .detailTop,
+.a2 .modalTitle {
+  justify-content: space-between;
+}
+.a2 .detailTop {
+  font-weight: 600;
+}
+.a2 .detailTop button,
+.a2 .modalTitle button {
+  padding: 0;
+  width: 30px;
+  height: 30px;
+}
+.a2 #inspector .doll {
+  flex: 1;
+  min-height: 60px;
+  height: 0;
+}
+.a2 #inspector h3 {
+  margin: 4px 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.a2 #inspector > .bar {
+  flex: none;
+}
+.a2 dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  font-size: 13px;
+  margin: 6px 0 10px;
+}
+.a2 dt {
+  color: var(--dim);
+}
+.a2 dd {
+  text-align: right;
+  margin: 0;
+}
+.a2 #inspector .secondary {
+  flex: none;
+}
+.a2 .empty {
+  padding: 32px;
+  text-align: center;
+}
+.a2 .empty img {
+  height: 165px;
+}
+.a2 .empty h2,
+.a2 .empty button {
+  margin: 16px auto;
+}
+.a2 dialog {
+  width: min(510px, 94vw);
+  max-height: 92vh;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--track);
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 24px 80px #0006;
+}
+.a2 dialog::backdrop {
+  background: #05070ad1;
+}
+.a2 .modalTitle {
+  margin-bottom: 20px;
+}
+.a2 .modalTitle h2 {
+  overflow-wrap: anywhere;
+}
+.a2 .form {
+  display: grid;
+  gap: 16px;
+}
+.a2 .form label:not(.inline):not(.files label) {
+  display: grid;
+  gap: 6px;
+}
+.a2 .form input:not([type="checkbox"]),
+.a2 textarea,
+.a2 select {
+  background: var(--bg);
+  border: 1px solid var(--track);
+  padding: 10px 12px;
+  width: 100%;
+  border-radius: 8px;
+}
+.a2 input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.a2 .form small {
+  font-size: 13px;
+  margin-top: -8px;
+}
+.a2 .form p {
+  margin: 0;
+}
+.a2 .segments {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg);
+  border-radius: 10px;
+}
+.a2 .segments button {
+  flex: auto;
+  font-size: 13px;
+}
+.a2 .files {
+  display: grid;
+  gap: 8px;
+}
+.a2 summary {
+  color: var(--dim);
+}
+.a2 details[open] summary {
+  margin-bottom: 12px;
+}
+.a2 .bottom {
+  justify-content: end;
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.a2 .bottom button {
+  height: 39px;
+}
+@media (max-width: 1210px) {
+  .a2 {
+    --pad: 18px;
+    --left: 199px;
+    --right: 239px;
+  }
+  .a2 .grid {
+    column-gap: 9px;
+    grid-template-columns: minmax(0, 1fr) 68px 105px 16% 83px 64px 60px;
+  }
+  .a2 .filename strong {
+    font-size: 13px;
+  }
+  .a2 .actions button {
+    width: 28px;
+  }
+  .a2 #inspector {
+    padding: 14px;
+  }
+  .a2 .space {
+    font-size: 12px;
+    padding: 0;
+  }
+}
+@media (max-width: 1080px) {
+  .a2 .grid {
+    grid-template-columns: minmax(0, 1fr) 65px 103px 16% 84px 60px;
+  }
+  .a2 .grid > :nth-child(6) {
+    display: none;
+  }
+  .a2 .status {
+    font-size: 12px;
+  }
+}
+@media (max-height: 710px) {
+  .a2 nav {
+    margin-top: 13px;
+    gap: 1px;
+  }
+  .a2 nav button {
+    height: 34px;
+  }
+  .a2 .toolbar {
+    height: 64px;
+  }
+  .a2 #rail {
+    padding-block: 15px;
+  }
+  .a2 header {
+    height: 54px;
+  }
+  .a2 .row {
+    height: 48px;
+  }
+}
+@container (height >= 390px) {
+  .a2 .row {
+    height: calc(100cqh / 8);
+  }
+}
+@container (height >= 442px) {
+  .a2 .row {
+    height: calc(100cqh / 9);
+  }
+}
+@container (height >= 490px) {
+  .a2 .row {
+    height: clamp(49px, 10cqh, 66px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a2 button {
+    transition: none;
+  }
+}
+.a2 {
+  --bg: #0e151d;
+  --panel: #121f28;
+  --line: #24333e;
+  --raise: #1e303e;
+  --track: #354551;
+  --dim: #a8bac9;
+  --ink: #f0f6fa;
+  --tint: #203e39;
+  --accent: #bbf986;
+  --aqua: #65deca;
+}
+.a2 {
+  --iris: #c2abff;
+  --right: 268px;
+}
+.a2 .brand {
+  gap: 14px;
+  flex-shrink: 0;
+}
+.a2 .brand img {
+  width: 218px;
+}
+.a2 .brand img:first-child {
+  width: 45px;
+}
+.a2 header {
+  background:
+    radial-gradient(ellipse at 70% 180%, #8d70ed32, transparent 58%),
+    linear-gradient(108deg, var(--panel) 30%, #22263f 68%, var(--panel) 97%);
+  height: 72px;
+  position: relative;
+}
+.a2 header:before {
+  content: "";
+  position: absolute;
+  inset: 0 40% 0 32%;
+  background: url(./art/stars.svg) center/cover no-repeat;
+  opacity: 0.82;
+  pointer-events: none;
+}
+.a2 header > * {
+  z-index: 1;
+}
+.a2 #rail {
+  background:
+    linear-gradient(165deg, #19524038, transparent 24%),
+    radial-gradient(ellipse at bottom, #6045ab24, transparent 52%), var(--panel);
+}
+.a2 .primary {
+  background: linear-gradient(
+    103deg,
+    var(--accent) 45%,
+    color-mix(in srgb, var(--accent), var(--aqua) 38%)
+  );
+}
+.a2 .toolbar {
+  height: 73px;
+  gap: 8px;
+}
+.a2 .toolbar h1 {
+  font-size: 21px;
+}
+.a2 .toolbar #orderReset {
+  color: var(--iris);
+  font-size: 13px;
+}
+.a2 .toolbar .slots {
+  color: var(--dim);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+  margin-right: 8px;
+}
+.a2 .slots select {
+  font-size: 14px;
+  background: var(--raise);
+  color: var(--ink);
+  border: 1px solid var(--track);
+  height: 35px;
+  border-radius: 7px;
+  padding: 0 7px;
+}
+.a2 .toolbar button:disabled {
+  opacity: 0.5;
+}
+.a2 #content {
+  overflow: clip;
+}
+.a2 #queue {
+  container: queue / inline-size;
+}
+.a2 .grid {
+  grid-template-columns: 38px minmax(0, 1fr) 68px var(--status-width, 106px) 16% 86px 62px 64px;
+  gap: 10px;
+  padding: 0 15px;
+}
+.a2 .grid > :nth-child(2),
+.a2 .grid > :nth-child(5),
+.a2 .grid > :nth-child(6) {
+  display: flex;
+}
+.a2 .grid > .meter {
+  display: grid;
+}
+.a2 .rank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.a2 .rank button {
+  padding: 0 2px;
+  gap: 4px;
+  color: var(--iris);
+  font-size: 13px;
+}
+.a2 .rank > svg {
+  color: var(--accent);
+  fill: currentColor;
+}
+.a2 [draggable="true"] .rank button,
+.a2 [draggable="true"] .filename {
+  cursor: grab;
+}
+.a2 .row.selected {
+  background: linear-gradient(100deg, var(--tint), color-mix(in srgb, var(--tint) 48%, var(--bg)));
+}
+.a2 .moving {
+  opacity: 0.45;
+}
+.a2 .row.target {
+  background: var(--tint);
+  box-shadow: inset 0 2px var(--accent);
+}
+.a2 .row.target.after {
+  box-shadow: inset 0 -2px var(--accent);
+}
+.a2 .row.target:has(.down) {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.a2 .clock.status {
+  color: var(--iris);
+}
+.a2 .meter.down .bar span {
+  background: linear-gradient(90deg, #6dddbb, var(--accent));
+}
+.a2 .rate {
+  padding-left: 6px;
+}
+.a2 nav {
+  margin-top: 16px;
+  gap: 2px;
+}
+.a2 nav button {
+  height: 36px;
+}
+.a2 nav [data-go="filter:clock"] svg {
+  color: var(--iris);
+}
+.a2 nav [data-go="filter:error"] svg {
+  color: var(--bad);
+}
+.a2 nav [data-go="filter:up"] svg {
+  color: var(--aqua);
+}
+.a2 nav [data-go="filter:pause"] svg {
+  color: var(--amber);
+}
+.a2 nav [data-go="filter:down"] svg {
+  color: var(--accent);
+}
+.a2 .art {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+.a2 .sigil {
+  position: absolute;
+  inset: 0;
+  background: url(./art/orbit.svg) center/contain no-repeat;
+  display: grid;
+  place-items: center;
+}
+.a2 .sigil img {
+  position: static;
+  width: 48%;
+  max-height: 53%;
+  filter: drop-shadow(0 0 13px #7f74fa55);
+}
+.a2.withPanel #inspector {
+  display: flex !important;
+  position: relative;
+  padding: 14px 18px;
+  gap: 10px;
+  background: linear-gradient(175deg, #715bc128, transparent 56%), var(--panel);
+  animation: reveal 0.16s ease-out;
+}
+@keyframes reveal {
+  from {
+    transform: translateX(65px);
+    opacity: 0;
+  }
+}
+.a2 .detailTop {
+  font-size: 16px;
+  color: var(--ink);
+}
+.a2 .detailHero {
+  height: 152px;
+  min-height: 88px;
+  flex: 1;
+  background: url(./art/orbit.svg) center/contain no-repeat;
+  position: relative;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.a2 .dial {
+  --sz: min(98px, 68cqh);
+  position: relative;
+  width: var(--sz);
+  aspect-ratio: 1;
+  border-radius: 100%;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(currentColor var(--pct), var(--track) 0);
+}
+.a2 .dial b {
+  position: absolute;
+  inset: 5px;
+  background: var(--panel);
+  border-radius: 100%;
+  display: grid;
+  place-items: center;
+  font-size: min(23px, 16cqh);
+  color: var(--ink);
+}
+.a2 .detailButtons,
+.a2 .position > div {
+  display: flex;
+  gap: 6px;
+}
+.a2 .detailButtons button:first-child {
+  flex: 1;
+}
+.a2 .position {
+  color: var(--iris);
+  font-size: 13px;
+}
+.a2 .position > div {
+  margin-top: 6px;
+  justify-content: space-between;
+}
+.a2 .position button {
+  width: 22%;
+  height: 30px;
+}
+.a2 #pop,
+.a2 #message:not(:empty) {
+  position: fixed;
+  z-index: 4;
+  background: var(--raise);
+  border: 1px solid var(--track);
+  border-radius: 11px;
+  box-shadow: 0 14px 50px #0007;
+  padding: 6px;
+}
+.a2 #pop button {
+  width: 100%;
+  justify-content: start;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.a2 #pop button:hover {
+  background: var(--track);
+}
+.a2 #pop button svg {
+  color: var(--aqua);
+}
+.a2 #message:not(:empty) {
+  pointer-events: none;
+  bottom: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 20px;
+}
+@container queue (max-width:870px) {
+  .a2 .grid {
+    grid-template-columns: 34px minmax(0, 1fr) 64px var(--status-width, 105px) 16% 87px 61px;
+    gap: 8px;
+    padding: 0 10px;
+  }
+  .a2 .grid > :nth-child(7) {
+    display: none;
+  }
+}
+@container queue (max-width:736px) {
+  .a2 .grid {
+    grid-template-columns: 33px minmax(0, 1fr) var(--status-width, 100px) 18% 82px 60px;
+    gap: 6px;
+  }
+  .a2 .grid > :nth-child(3) {
+    display: none;
+  }
+  .a2 .status {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .a2 .filename {
+    gap: 6px;
+  }
+  .a2 .filename strong {
+    font-size: 13px;
+  }
+}
+@container queue (max-width:615px) {
+  .a2 .grid {
+    grid-template-columns: 32px minmax(0, 1fr) 98px 20% 62px;
+  }
+  .a2 .grid > :nth-child(6) {
+    display: none;
+  }
+}
+@container queue (max-width:490px) {
+  .a2 .grid {
+    grid-template-columns: 29px minmax(0, 1fr) 96px 59px;
+  }
+  .a2 .grid > :nth-child(5) {
+    display: none;
+  }
+}
+@media (max-width: 1110px) {
+  .a2 .toolbar .slots {
+    font-size: 0;
+    gap: 0;
+    margin: 0;
+  }
+  .a2 .toolbar .secondary {
+    padding: 0 8px;
+  }
+  .a2 .toolbar h1 {
+    font-size: 18px;
+  }
+}
+@media (max-width: 955px) {
+  #orderReset,
+  .toolbar [data-go="drawer"],
+  .a2 .toolbar [data-go="pauseAll"] {
+    font-size: 0 !important;
+    gap: 0;
+  }
+  .a2 .toolbar {
+    padding-inline: 10px;
+  }
+  .a2 header {
+    gap: 4px;
+  }
+  .a2 .brand img {
+    width: 175px;
+  }
+}
+@media (max-width: 890px) {
+  .a2.withPanel #inspector {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    box-shadow: -10px 0 28px #0005;
+  }
+  .a2 #content {
+    position: relative;
+  }
+}
+@media (max-height: 710px) {
+  .a2 header {
+    height: 60px;
+  }
+  .a2 .toolbar {
+    height: 64px;
+  }
+  .a2 nav button {
+    height: 32px;
+  }
+  .a2 nav {
+    margin-top: 12px;
+  }
+  .a2 #inspector dl {
+    gap: 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a2.withPanel #inspector {
+    animation: none;
+  }
+}
+.a2 button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.a2 .space {
+  display: flex;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  padding: 0 6px;
+}
+.a2 .space span,
+.a2 .clip {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.a2 .form {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.a2 .form label {
+  min-width: 0;
+}
+.a2 .form .inline input,
+.a2 .form .inline select {
+  flex: 1;
+}
+.a2 #message:not(:empty) {
+  pointer-events: auto;
+  max-width: 80%;
+  color: var(--bad);
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.a2 #pop {
+  max-height: 80vh;
+  overflow: auto;
+}
+.a2 #pop button {
+  width: 100%;
+}
+.a2 .logs {
+  max-height: 45vh;
+  overflow: auto;
+  font-family: monospace;
+  font-size: 12px;
+}
+.a2 .logs p {
+  margin-bottom: 6px;
+}
+.a2 .detailButtons button:first-child {
+  padding-inline: 6px;
+}
+.a2 dd {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.a2 .empty img {
+  height: 110px;
+}
+.a2 .clock {
+  color: var(--iris);
+}
+.a2 .row .meter.clock {
+  color: var(--dim);
+}
+.a2 .row .rate.clock {
+  color: var(--dim);
+}
+.a2 .inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.a2 .actions button,
+.a2 .rank button {
+  flex-shrink: 0;
+}
+.a2 footer .hint {
+  border: 0;
+}
+.a2 .resize {
+  position: absolute;
+  right: -4px;
+  top: 3px;
+  bottom: 3px;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.a2 #columns button {
+  position: relative;
+}
+.a2 .resize:hover {
+  background: var(--track);
+}
+.a2 dialog code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.a2 .filename {
+  min-width: 0;
+  overflow: hidden;
+}
+.a2 .form input[type="checkbox"] {
+  flex: none;
+}
+.a2 .toolbar button:last-child {
+  flex: none;
+}
+.a2 .tools button {
+  width: 100%;
+  justify-content: start;
+}
+.a2 #pop .steps {
+  display: flex;
+  gap: 4px;
+}
+.a2 #pop .steps button {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.a2 .form label:has(.inline) {
+  display: block;
+}
+.a2 .form label .inline {
+  margin-top: 6px;
+}
+.a2 .form input {
+  max-width: 100%;
+}
+.a2 .beta-option {
+  justify-content: space-between;
+  padding-inline: 0;
+}
+.a2 .beta-option span {
+  width: 38px;
+  height: 22px;
+  background: #486070;
+  border-radius: 12px;
+  padding: 3px;
+}
+.a2 .beta-option span::after {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+}
+.a2 .beta-option[aria-checked="true"] span {
+  background: #aff691;
+}
+.a2 .beta-option[aria-checked="true"] span::after {
+  transform: translateX(16px);
+  background: #10222b;
+}
+.a2 .has-update {
+  position: relative;
+}
+.a2 .has-update::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  background: #aff691;
+  border-radius: 50%;
+}

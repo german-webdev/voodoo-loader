@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs><linearGradient id="wing" x2=".28" y2="1"><stop stop-color="#eaffac"/><stop offset=".48" stop-color="#acf969"/><stop offset="1" stop-color="#2ce6bb"/></linearGradient></defs>
+<g transform="rotate(22 50 50)">
+<ellipse cx="50" cy="50" rx="34" ry="43" fill="none" stroke="url(#wing)" stroke-width="7" stroke-dasharray="75 12 23 10"/>
+<ellipse cx="50" cy="50" rx="25" ry="33" fill="none" stroke="#ad98ff" stroke-width="2.8" stroke-dasharray="59 34"/></g>
+<path d="M21 2L24 13L35 16L24 19L21 30L18 19L7 16L18 13Z" fill="#d2baff"/>
+<path d="M69 4L54 40L74 36L32 97L40 57L24 62Z" stroke="#091825" stroke-width="5" fill="url(#wing)" paint-order="stroke"/>
+<path fill="#e2ffb5" d="M69 4L46 46L24 62Z"/>
+<path fill="#af98ff" d="M82 61L85 72L96 75L85 78L82 89L79 78L68 75L79 72Z"/></svg>

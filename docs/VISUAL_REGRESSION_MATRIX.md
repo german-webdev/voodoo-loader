@@ -4,7 +4,6 @@
 
 - Windows (`*-chromium-win32.png`)
 - Ubuntu/Linux (`*-chromium-linux.png`)
-- macOS (`*-chromium-darwin.png`)
 
 ## Local commands
 
@@ -19,12 +18,11 @@
 
 ## CI behavior
 
-- `frontend-quality` runs smoke e2e on Ubuntu.
+- `frontend-quality` runs smoke and queue behavior tests on Ubuntu 24.04.
 - `visual-regression` runs visual snapshot tests for each OS in matrix:
   - `windows-latest`
-  - `ubuntu-latest`
-  - `macos-latest`
-- Per-OS job starts only when matching baseline files exist in `tests/e2e/visual-regression.spec.ts-snapshots`.
+  - `ubuntu-24.04`
+- Each job checks for matching files in `tests/e2e/visual-regression.spec.ts-snapshots`. Without a baseline it skips screenshot comparisons.
 
 ## Baseline maintenance rule
 

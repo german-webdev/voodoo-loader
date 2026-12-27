@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type * as React from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -25,7 +25,11 @@ import type {
   SettingsState,
 } from "../../../entities/queue/model/types";
 
+export type TaskAction = "start" | "pause" | "defer" | "move" | "enqueue" | "limit";
 export interface DownloaderPageController {
+  control: (action: TaskAction, id: string, targetId?: string, limit?: number) => Promise<void>;
+  submitLinks: (list: string | null, start: boolean) => Promise<boolean>;
+  reveal: (path: string) => Promise<void>;
   urlInput: string;
   destination: string;
   fileName: string;
@@ -84,9 +88,9 @@ export interface DownloaderPageController {
   setSelectedPriority: (priority: QueuePriority) => Promise<void>;
   sortQueue: (sortBy: QueueSortBy) => Promise<void>;
   setItemSelected: (id: string, selected: boolean) => Promise<void>;
-  setAllSelected: (selected: boolean) => Promise<void>;
-  removeSelected: () => Promise<void>;
-  retrySelected: () => Promise<void>;
+  setAllSelected: (selected: boolean, ids: string[]) => Promise<void>;
+  removeSelected: (ids: string[]) => Promise<void>;
+  retrySelected: (ids: string[]) => Promise<void>;
   reorderItemsByDrag: (draggedId: string, targetId: string) => Promise<void>;
   openSelectedFile: () => Promise<void>;
   openSelectedFolder: () => Promise<void>;
@@ -106,6 +110,7 @@ function resolveStateAction<T>(valueOrUpdater: React.SetStateAction<T>, current:
 
 export function useDownloaderPage(): DownloaderPageController {
   const dispatch = useDispatch();
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const state = useSelector((rootState: { downloader: DownloaderState }) => rootState.downloader);
 
   const {
@@ -200,10 +205,13 @@ export function useDownloaderPage(): DownloaderPageController {
       }
     } catch {
       // Ignore malformed storage.
+    } finally {
+      setSettingsLoaded(true);
     }
   }, [dispatch]);
 
   useEffect(() => {
+    if (!settingsLoaded) return;
     const persisted: PersistedUiSettings = {
       destination,
       showLogs,
@@ -228,7 +236,15 @@ export function useDownloaderPage(): DownloaderPageController {
     };
 
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(persisted));
-  }, [destination, showLogs, showProgressDetails, queuePanelHeight, logsPanelHeight, settings]);
+  }, [
+    settingsLoaded,
+    destination,
+    showLogs,
+    showProgressDetails,
+    queuePanelHeight,
+    logsPanelHeight,
+    settings,
+  ]);
 
   useEffect(() => {
     let isMounted = true;
@@ -236,21 +252,25 @@ export function useDownloaderPage(): DownloaderPageController {
 
     async function bootstrap() {
       try {
+        unlisten = await listen<QueueSnapshot>("queue://snapshot", (event) => {
+          if (isMounted) dispatch(downloaderActions.setSnapshot(event.payload));
+        });
+        if (!isMounted) {
+          unlisten();
+          return;
+        }
+      } catch (error) {
+        if (isMounted) {
+          dispatch(downloaderActions.setActionError(`Event bridge unavailable: ${String(error)}`));
+        }
+      }
+      if (!isMounted) return;
+      try {
         const initial = await invoke<QueueSnapshot>("queue_snapshot");
         if (isMounted) dispatch(downloaderActions.setSnapshot(initial));
       } catch (error) {
         if (isMounted)
           dispatch(downloaderActions.setActionError(`Backend unavailable: ${String(error)}`));
-      }
-
-      try {
-        unlisten = await listen<QueueSnapshot>("queue://snapshot", (event) => {
-          if (isMounted) dispatch(downloaderActions.setSnapshot(event.payload));
-        });
-      } catch (error) {
-        if (isMounted) {
-          dispatch(downloaderActions.setActionError(`Event bridge unavailable: ${String(error)}`));
-        }
       }
     }
 
@@ -337,18 +357,25 @@ export function useDownloaderPage(): DownloaderPageController {
   function applySettingsDialog() {
     if (!settingsDraft) return;
 
-    dispatch(
-      downloaderActions.setSettings({
+    void runAction(async () => {
+      const maxSimultaneousDownloads = clampNonNegative(settingsDraft.maxSimultaneousDownloads, 0);
+      if (maxSimultaneousDownloads !== settings.maxSimultaneousDownloads) {
+        const next = await invoke<QueueSnapshot>("control_task", {
+          action: "limit", id: "", targetId: null, limit: maxSimultaneousDownloads,
+        });
+        dispatch(downloaderActions.setSnapshot(next));
+      }
+      dispatch(downloaderActions.setSettings({
         ...settingsDraft,
         connections: Math.max(1, clampNonNegative(settingsDraft.connections, 16)),
         splits: Math.max(1, clampNonNegative(settingsDraft.splits, 16)),
         maxConnectionsPerServer: clampNonNegative(settingsDraft.maxConnectionsPerServer, 0),
-        maxSimultaneousDownloads: clampNonNegative(settingsDraft.maxSimultaneousDownloads, 0),
+        maxSimultaneousDownloads,
         chunkSize: settingsDraft.chunkSize.trim() || "1M",
         userAgent: settingsDraft.userAgent.trim() || "Mozilla/5.0",
-      }),
-    );
-    dispatch(downloaderActions.setSettingsDraft(null));
+      }));
+      dispatch(downloaderActions.setSettingsDraft(null));
+    });
   }
 
   function updateDraft(patch: Partial<SettingsState>) {
@@ -394,6 +421,7 @@ export function useDownloaderPage(): DownloaderPageController {
     await runAction(async () => {
       const clear = await invoke<QueueSnapshot>("set_all_queue_items_selected", {
         selected: false,
+        ids: snapshot.items.map((item) => item.id),
       });
       dispatch(downloaderActions.setSnapshot(clear));
 
@@ -414,6 +442,44 @@ export function useDownloaderPage(): DownloaderPageController {
     );
   }
 
+  async function control(
+    action: TaskAction,
+    id: string,
+    targetId?: string,
+    limit = settings.maxSimultaneousDownloads,
+  ) {
+    await runAction(async () => {
+      const result = await invoke<QueueSnapshot>("control_task", {
+        id,
+        action,
+        targetId: targetId ?? null,
+        limit,
+      });
+      dispatch(downloaderActions.setSnapshot(result));
+      if (action === "limit") setSettings({ ...settings, maxSimultaneousDownloads: limit });
+    });
+  }
+  async function submitLinks(list: string | null, start: boolean) {
+    let ok = false;
+    await runAction(async () => {
+      const next =
+        list === null
+          ? await invoke<QueueSnapshot>("add_queue_item", {
+              url: urlInput.trim(),
+              destination,
+              fileName: fileName.trim() || null,
+            })
+          : await invoke<QueueSnapshot>("add_queue_items_from_text", { text: list, destination });
+      dispatch(downloaderActions.setSnapshot(next));
+      if (list === null) {
+        setUrlInput("");
+        setFileName("");
+      }
+      ok = true;
+      if (start && !next.isRunning && !next.isPaused) await startQueue();
+    });
+    return ok;
+  }
   async function addToQueue() {
     if (!urlInput.trim()) {
       dispatch(downloaderActions.setActionError("URL is required."));
@@ -550,23 +616,23 @@ export function useDownloaderPage(): DownloaderPageController {
     });
   }
 
-  async function setAllSelected(selected: boolean) {
+  async function setAllSelected(selected: boolean, ids: string[]) {
     await runAction(async () => {
-      const next = await invoke<QueueSnapshot>("set_all_queue_items_selected", { selected });
+      const next = await invoke<QueueSnapshot>("set_all_queue_items_selected", { selected, ids });
       dispatch(downloaderActions.setSnapshot(next));
     });
   }
 
-  async function removeSelected() {
+  async function removeSelected(ids: string[]) {
     await runAction(async () => {
-      const next = await invoke<QueueSnapshot>("remove_selected_items");
+      const next = await invoke<QueueSnapshot>("remove_selected_items", { ids });
       dispatch(downloaderActions.setSnapshot(next));
     });
   }
 
-  async function retrySelected() {
+  async function retrySelected(ids: string[]) {
     await runAction(async () => {
-      const next = await invoke<QueueSnapshot>("retry_selected_items");
+      const next = await invoke<QueueSnapshot>("retry_selected_items", { ids });
       dispatch(downloaderActions.setSnapshot(next));
     });
   }
@@ -667,6 +733,9 @@ export function useDownloaderPage(): DownloaderPageController {
   }
 
   return {
+    control,
+    submitLinks,
+    reveal: (path) => runAction(() => revealItemInDir(path)),
     urlInput,
     destination,
     fileName,

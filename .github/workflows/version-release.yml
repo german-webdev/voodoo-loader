@@ -1,61 +1,105 @@
-name: Version And Release
+name: Publish desktop release
 
 on:
-  push:
-    branches:
-      - development
-      - master
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "beta creates a new preview; stable confirms a manually tested beta"
+        type: choice
+        options: [beta, stable]
+        required: true
+      candidate:
+        description: "Beta tag to create or promote (e.g. v0.3.0-beta.1)"
+        type: string
+        required: true
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: desktop-publish
+  cancel-in-progress: false
+
+env:
+  CHANNEL: ${{ inputs.channel }}
+  CANDIDATE: ${{ inputs.candidate }}
 
 jobs:
-  tag-and-release:
-    runs-on: ubuntu-latest
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Validate version policy
-        run: node ./VoodooLoader.Tauri/scripts/validate-version.cjs --branch "${GITHUB_REF_NAME}"
-
-      - name: Resolve version and tag
-        id: meta
+      - name: Validate channel, source commit and unused version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(node -p "require('./VoodooLoader.Tauri/package.json').version")
-          TAG="v${VERSION}"
-          if echo "${VERSION}" | grep -q '-'; then PRE=true; else PRE=false; fi
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "prerelease=${PRE}" >> "$GITHUB_OUTPUT"
-
-      - name: Create tag
-        id: create_tag
-        run: |
-          TAG="${{ steps.meta.outputs.tag }}"
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists. Skip."
-            echo "created=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/master
+          node VoodooLoader.Tauri/scripts/validate-version.cjs --branch master
+          version=$(node VoodooLoader.Tauri/scripts/release-version.cjs)
+          tag="v$version"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "Tag $tag already exists"; exit 1
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag "$TAG"
-          git push origin "$TAG"
-          echo "created=true" >> "$GITHUB_OUTPUT"
+          base=$(node -p "require('./VoodooLoader.Tauri/package.json').version")
+          if git show-ref --verify --quiet "refs/tags/v$base"; then
+            echo "Stable version already released. Bump the base version first."; exit 1
+          fi
+          if [[ "$CHANNEL" == stable ]]; then
+            test "$(git rev-parse "refs/tags/$CANDIDATE^{commit}")" = "$GITHUB_SHA"
+            gh release view "$CANDIDATE" --json isDraft,isPrerelease,assets |
+              jq -e '(.isDraft == false) and .isPrerelease and (.assets | length >= 4)'
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub release
-        if: steps.create_tag.outputs.created == 'true'
-        uses: softprops/action-gh-release@v2
+  packages:
+    needs: plan
+    uses: ./.github/workflows/build-portable-matrix.yml
+    with:
+      candidate: ${{ inputs.candidate }}
+      channel: ${{ inputs.channel }}
+
+  publish:
+    needs: [plan, packages]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: ${{ steps.meta.outputs.tag }}
-          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
-          generate_release_notes: true
+          pattern: VoodooLoader-*
+          merge-multiple: true
+          path: packages
+      - name: Publish complete release without overwriting existing assets
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          prefix="VoodooLoader-$VERSION"
+          files=("$prefix-windows-x64-setup.exe" "$prefix-windows-x64-portable.zip"
+                 "$prefix-ubuntu-x64.deb" "$prefix-ubuntu-x64-portable.tar.gz")
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          flags=(--latest)
+          notes="Stable build from tested $CANDIDATE."
+          if [[ "$CHANNEL" == beta ]]; then
+            flags=(--prerelease --latest=false)
+            notes="Тестовая версия. Для установки: Windows — setup.exe, Ubuntu — .deb. Очередь имитирует загрузки, файлы не скачиваются. Устанавливается отдельно от стабильной версии."
+          fi
+          # A rerun retains its original SHA; check live refs immediately before publishing.
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/master" --jq .object.sha)" = "$GITHUB_SHA"
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$VERSION")
+          jq -e --arg target "refs/tags/v$VERSION" 'all(.[]; .ref != $target)' <<< "$refs"
+          gh release create "v$VERSION" "${files[@]}" SHA256SUMS.txt --target "$GITHUB_SHA" \
+            --title "Voodoo Loader $VERSION" --notes "$notes" "${flags[@]}"
