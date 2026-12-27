@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const net = require("node:net");
+const dgram = require("node:dgram");
 const bin = process.env.VOODOO_ARIA2C;
 if (!bin || !fs.existsSync(bin)) throw new Error("Set VOODOO_ARIA2C to a real aria2c binary");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vl-aria-"));
@@ -133,35 +134,72 @@ const seed = net.createServer((socket) => {
     }
   });
 });
-seed.listen(0, "127.0.0.1", () => {
-  port = seed.address().port;
-  server.listen(0, "127.0.0.1", () => {
-    const base = "http://127.0.0.1:" + server.address().port;
-    const announce = base + "/announce";
-    fs.writeFileSync(path.join(dir, "payload.bin"), bytes);
-    fs.writeFileSync(path.join(dir, "demo.torrent"), encode({ announce, info }));
-    fs.writeFileSync(path.join(dir, "multi.torrent"), encode({ announce, info: multi }));
-    const magnet =
-      "magnet:?xt=urn:btih:" +
-      hash(encode(info)).toString("hex") +
-      "&tr=" +
-      encodeURIComponent(announce);
-    const test = spawn(
-      "cargo",
-      ["test", "--locked", "-j", "2", "--lib", "real_transfers", "--", "--ignored", "--nocapture"],
-      {
-        cwd: path.resolve(__dirname, "../src-tauri"),
-        windowsHide: true,
-        stdio: "inherit",
-        env: { ...process.env, VL_SOURCE: dir, VL_HTTP: base, VL_MAGNET: magnet },
-      },
-    );
-    test.on("exit", (code) => {
-      seed.close();
-      fs.rmSync(dir, { recursive: true, force: true });
-      server.close();
-      server.closeAllConnections();
-      process.exitCode = code ?? 1;
-    });
-  });
+// A magnet with no tracker can only find the seeder via this loopback DHT node.
+const router = dgram.createSocket("udp4");
+const routerId = randomBytes(20);
+router.on("message", (packet, remote) => {
+  const field = /1:t(\d+):/.exec(packet.toString("latin1"));
+  if (!field || remote.address !== "127.0.0.1") return;
+  const offset = field.index + field[0].length;
+  const t = packet.subarray(offset, offset + Number(field[1]));
+  const r = { id: routerId };
+  if (packet.includes("9:find_node")) r.nodes = Buffer.alloc(0);
+  if (packet.includes("9:get_peers")) {
+    if (!packet.includes(hash(metadata))) return;
+    r.token = Buffer.from("ok");
+    r.values = [Buffer.from([127, 0, 0, 1, port >> 8, port & 255])];
+  }
+  router.send(encode({ r, t, y: "r" }), remote.port, remote.address);
 });
+router.bind(0, "127.0.0.1", () =>
+  seed.listen(0, "127.0.0.1", () => {
+    port = seed.address().port;
+    server.listen(0, "127.0.0.1", () => {
+      const base = "http://127.0.0.1:" + server.address().port;
+      const announce = base + "/announce";
+      fs.writeFileSync(path.join(dir, "payload.bin"), bytes);
+      fs.writeFileSync(path.join(dir, "demo.torrent"), encode({ announce, info }));
+      fs.writeFileSync(path.join(dir, "multi.torrent"), encode({ announce, info: multi }));
+      const magnet =
+        "magnet:?xt=urn:btih:" +
+        hash(encode(info)).toString("hex") +
+        "&tr=" +
+        encodeURIComponent(announce);
+      const test = spawn(
+        "cargo",
+        [
+          "test",
+          "--locked",
+          "-j",
+          "2",
+          "--lib",
+          "real_transfers",
+          "--",
+          "--ignored",
+          "--nocapture",
+        ],
+        {
+          cwd: path.resolve(__dirname, "../src-tauri"),
+          windowsHide: true,
+          stdio: "inherit",
+          env: {
+            ...process.env,
+            VL_SOURCE: dir,
+            VL_HTTP: base,
+            VL_MAGNET: magnet,
+            VL_ROUTER_PORT: String(router.address().port),
+            VL_ROUTER_ID: routerId.toString("base64"),
+          },
+        },
+      );
+      test.on("exit", (code) => {
+        router.close();
+        seed.close();
+        fs.rmSync(dir, { recursive: true, force: true });
+        server.close();
+        server.closeAllConnections();
+        process.exitCode = code ?? 1;
+      });
+    });
+  }),
+);

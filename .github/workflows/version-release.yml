@@ -117,7 +117,11 @@ jobs:
           notes="Stable build from tested $CANDIDATE."
           if [[ "$CHANNEL" == beta ]]; then
             flags=(--prerelease --latest=false)
-            notes="Тестовая версия. Для установки: Windows — setup.exe, Ubuntu — .deb. Встроен aria2c 1.37.0: прямые ссылки, локальные .torrent с выбором файлов и magnet (BitTorrent v1). Во время скачивания BitTorrent также раздаёт данные. Очередь сохраняется при выходе. После перезапуска нажмите «Продолжить все». Добавлены групповые действия, корзина, трей, автозапуск, активность пиров, выбор папки и исправления имён файлов. Обновления доступны по колокольчику. Устанавливается отдельно от стабильной версии."
+            if [[ -f "../VoodooLoader.Tauri/scripts/notes/$VERSION.md" ]]; then
+              notes=$(<"../VoodooLoader.Tauri/scripts/notes/$VERSION.md")
+            else
+              notes="Тестовая версия для Windows и Ubuntu. Установка: setup.exe или .deb. Для получения бета-версий включите их в панели обновлений. После перезапуска проверьте очередь и нажмите «Продолжить все». Бета устанавливается отдельно от стабильной версии. При работе с BitTorrent возможна отдача данных другим участникам."
+            fi
           fi
           # A rerun retains its original SHA; check live refs immediately before publishing.
           test "$(gh api "repos/$GH_REPO/git/ref/heads/master" --jq .object.sha)" = "$GITHUB_SHA"

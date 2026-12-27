@@ -120,6 +120,13 @@ jobs:
       - name: Build Tauri bundle
         run: npm run tauri -- build --target ${{ matrix.rust_target }} --bundles ${{ matrix.tauri_bundle }}
 
+      - name: Verify isolated Windows setup shutdown with packaged aria2c
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:VL_MAKENSIS = (Resolve-Path "$env:LOCALAPPDATA/tauri/NSIS/Bin/makensis.exe").Path
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib nsis_shutdown -- --ignored --nocapture
+
       - name: Resolve build metadata
         id: meta
         shell: bash

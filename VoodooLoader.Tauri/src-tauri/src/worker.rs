@@ -261,9 +261,10 @@ impl Worker {
         work: &mut [QueueItem],
         running: bool,
         detach: &HashSet<String>,
+        data: Option<&Path>,
     ) -> Result<(), String> {
         if self.rpc.is_none() && running {
-            self.rpc = Some(Aria::spawn(&aria::binary()?, false)?);
+            self.rpc = Some(Aria::online(&aria::binary()?, data)?);
         }
         let Some(rpc) = self.rpc.as_mut() else {
             return Ok(());
@@ -333,6 +334,7 @@ impl Worker {
                 && !detach.contains(&x.id)
                 && x.status == "Downloading"
                 && !self.gids.contains_key(&x.id)
+                && rpc.ready_for(x)
             {
                 match rpc.add(x) {
                     Ok(gid) => {
@@ -361,7 +363,17 @@ pub fn spawn(app: AppHandle, store: Arc<QueueStore>) -> thread::JoinHandle<bool>
         let mut worker = Worker::default();
         let mut previous = Vec::new();
         let mut last = std::time::Instant::now();
+        #[cfg(windows)]
+        let mut save_failed = false;
         while !store.exit.load(std::sync::atomic::Ordering::Acquire) {
+            #[cfg(windows)]
+            if updater::check_setup(&app, &store, &mut save_failed) {
+                // Do not schedule more transfers while Tauri dispatches Exit.
+                while !store.exit.load(std::sync::atomic::Ordering::Acquire) {
+                    thread::sleep(Duration::from_millis(25));
+                }
+                break;
+            }
             tick(&store, &mut worker, |snapshot| {
                 let _ = emit_snapshot(&app, snapshot);
             });
@@ -376,15 +388,27 @@ pub fn spawn(app: AppHandle, store: Arc<QueueStore>) -> thread::JoinHandle<bool>
             }
             thread::sleep(Duration::from_millis(300));
         }
-        drop(worker);
-        if let Err(e) = session::checkpoint(&store, &mut previous) {
-            eprintln!("Queue save failed: {e}");
-            return false;
-        }
-        true
+        finish(worker, &store)
     });
     // Shutdown joins this thread before the WebView runtime exits.
     handle
+}
+
+fn finish(worker: Worker, store: &QueueStore) -> bool {
+    #[cfg(windows)]
+    let stopped = worker.rpc.is_none_or(Aria::shutdown);
+    #[cfg(not(windows))]
+    let stopped = {
+        drop(worker);
+        true
+    };
+    // Always save, including after a failed stop. Only a clean stop AND
+    // successful final checkpoint allow setup to proceed.
+    if let Err(e) = session::checkpoint(store, &mut Vec::new()) {
+        eprintln!("Queue save failed: {e}");
+        return false;
+    }
+    stopped
 }
 
 fn tick(store: &QueueStore, worker: &mut Worker, emit: impl FnOnce(&QueueSnapshot)) {
@@ -400,7 +424,8 @@ fn tick(store: &QueueStore, worker: &mut Worker, emit: impl FnOnce(&QueueSnapsho
     // Never block a GUI command on a network call or engine startup.
     let before = work.iter().map(|x| x.status.clone()).collect::<Vec<_>>();
     let detach = store.detach.lock().unwrap().clone();
-    if let Err(e) = worker.sync(&mut work, running, &detach) {
+    let data = store.disk.get().and_then(|path| path.parent());
+    if let Err(e) = worker.sync(&mut work, running, &detach, data) {
         for x in &mut work {
             if x.status == "Downloading" || worker.gids.contains_key(&x.id) {
                 fail(x, e.clone());
@@ -463,6 +488,18 @@ fn tick(store: &QueueStore, worker: &mut Worker, emit: impl FnOnce(&QueueSnapsho
 mod tests {
     use super::*;
     use base64::{engine::general_purpose::STANDARD, Engine};
+
+    #[test]
+    fn shutdown_requires_a_successful_final_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = QueueStore::default();
+        store
+            .disk
+            .set(dir.path().join("missing/queue.json"))
+            .unwrap();
+        assert!(!finish(Worker::default(), &store));
+    }
+
     #[test]
     #[ignore = "requires local seeder and HTTP fixture: node scripts/test-engine.cjs"]
     fn real_transfers() {
@@ -658,3 +695,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(all(test, windows))]
+mod nsis_test;
