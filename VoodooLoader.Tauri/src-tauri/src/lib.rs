@@ -7,6 +7,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 mod aria;
+mod desktop;
+mod files;
+mod session;
 mod task_control;
 mod worker;
 const QUEUE_SNAPSHOT_EVENT: &str = "queue://snapshot";
@@ -29,6 +32,10 @@ struct QueueItem {
     created_order: u64,
     #[serde(skip)]
     options: aria::Options,
+    #[serde(skip)]
+    storage: files::Storage,
+    #[serde(default)]
+    info: worker::Info,
     error: Option<String>,
     path: Option<String>,
 }
@@ -54,6 +61,10 @@ struct QueueSnapshot {
 #[derive(Default)]
 struct QueueStore {
     runtime: Mutex<QueueRuntime>,
+    disk: std::sync::OnceLock<std::path::PathBuf>,
+    gate: Mutex<()>,
+    live: Mutex<HashSet<String>>,
+    detach: Mutex<HashSet<String>>,
     exit: std::sync::atomic::AtomicBool,
 }
 
@@ -63,6 +74,7 @@ struct QueueRuntime {
     is_running: bool,
     is_paused: bool,
     max_simultaneous_downloads: u32,
+    close_to_tray: Option<bool>,
     items: Vec<QueueItem>,
     logs: Vec<LogEntry>,
 }
@@ -282,7 +294,7 @@ fn insert_tasks(
                 if !aria::safe_name(name) {
                     return Err("Недопустимое имя файла".into());
                 }
-                name.clone()
+                files::named(name, &file_name_from_url(&url))
             } else {
                 file_name_from_url(&url)
             }
@@ -1190,10 +1202,24 @@ pub fn run() {
     let store = Arc::<QueueStore>::default();
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            desktop::show(app)
+        }))
+        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .setup(|app| {
+            session::init(app.handle())?;
+            desktop::init(app.handle());
+            Ok(())
+        })
+        .on_window_event(desktop::window_event)
         .manage(store.clone())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             aria::inspect_torrent,
+            desktop::preferences,
+            desktop::disks,
+            files::batch,
+            files::preview_files,
             downloads_folder,
             open_result,
             open_folder,

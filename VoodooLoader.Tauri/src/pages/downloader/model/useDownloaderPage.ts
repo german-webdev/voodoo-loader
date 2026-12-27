@@ -44,8 +44,14 @@ export async function inspectTorrent(file: File): Promise<TorrentInput> {
 }
 export type TaskAction = "start" | "pause" | "defer" | "move" | "enqueue" | "limit";
 export interface DownloaderPageController {
+  batch: (ids: string[], action: string, approved?: string[]) => Promise<boolean>;
   control: (action: TaskAction, id: string, targetId?: string, limit?: number) => Promise<void>;
-  submitLinks: (list: string | null, start: boolean, torrent?: TorrentInput) => Promise<boolean>;
+  submitLinks: (
+    list: string | null,
+    start: boolean,
+    torrent?: TorrentInput,
+    folder?: string,
+  ) => Promise<boolean>;
   reveal: (path: string, file?: string) => Promise<void>;
   urlInput: string;
   destination: string;
@@ -483,7 +489,12 @@ export function useDownloaderPage(): DownloaderPageController {
       if (action === "limit") setSettings({ ...settings, maxSimultaneousDownloads: limit });
     });
   }
-  async function submitLinks(list: string | null, start: boolean, torrent?: TorrentInput) {
+  async function submitLinks(
+    list: string | null,
+    start: boolean,
+    torrent?: TorrentInput,
+    folder = destination,
+  ) {
     const { connections, splits, maxConnectionsPerServer, chunkSize, userAgent } = settings;
     const options = {
       connections,
@@ -499,14 +510,14 @@ export function useDownloaderPage(): DownloaderPageController {
         list === null
           ? await invoke<QueueSnapshot>("add_queue_item", {
               url: urlInput.trim(),
-              destination,
+              destination: folder,
               fileName: torrent ? null : fileName.trim() || null,
               options,
               torrent: torrent?.data ?? null,
             })
           : await invoke<QueueSnapshot>("add_queue_items_from_text", {
               text: list,
-              destination,
+              destination: folder,
               options,
             });
       dispatch(downloaderActions.setSnapshot(next));
@@ -763,6 +774,20 @@ export function useDownloaderPage(): DownloaderPageController {
   }
 
   return {
+    async batch(ids, action, approved = []) {
+      let ok = false;
+      await runAction(async () => {
+        const next = await invoke<QueueSnapshot>("batch", {
+          ids,
+          action,
+          approved,
+          limit: settings.maxSimultaneousDownloads,
+        });
+        dispatch(downloaderActions.setSnapshot(next));
+        ok = true;
+      });
+      return ok;
+    },
     control,
     submitLinks,
     reveal: (path, file) =>

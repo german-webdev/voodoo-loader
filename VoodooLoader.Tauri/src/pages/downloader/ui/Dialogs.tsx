@@ -7,6 +7,8 @@ import {
   clampNonNegative,
 } from "../model/useDownloaderPage";
 import { SettingsDialog } from "../../../widgets/settings-dialog/ui/SettingsDialog";
+import { About, FilesDialog } from "./QueuePanels";
+import { pick, size, useVolumes } from "../model/useSystem";
 import { Icon } from "./Icon";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
@@ -16,13 +18,28 @@ function AddForm({ d }: { d: Desktop }) {
     [busy, setBusy] = useState(false);
   const [torrent, setTorrent] = useState<TorrentInput>();
   const [error, setError] = useState("");
+  const [folder, setFolder] = useState(page.destination);
+  const [disk] = useVolumes([folder]);
+  const chosenSize =
+    tab === 2 && torrent
+      ? torrent.selection.reduce((sum, i) => sum + torrent.files[i - 1][1], 0)
+      : 0;
+  const full = !!disk && chosenSize > disk[1];
   const valid =
+    !full &&
     (tab === 2 ? !!torrent?.selection.length : !!(tab === 1 ? list : page.urlInput).trim()) &&
-    !!page.destination.trim();
+    !!folder.trim();
   async function submit(start: boolean) {
     if (!valid || busy) return;
     setBusy(true);
-    if (await page.submitLinks(tab === 1 ? list : null, start, tab === 2 ? torrent : undefined)) {
+    if (
+      await page.submitLinks(
+        tab === 1 ? list : null,
+        start,
+        tab === 2 ? torrent : undefined,
+        folder,
+      )
+    ) {
       d.reset();
       d.show(null);
     }
@@ -165,16 +182,30 @@ function AddForm({ d }: { d: Desktop }) {
       <label>
         {t("Сохранить в", "Save to")}
         <div className="inline">
-          <input value={page.destination} onChange={(e) => page.setDestination(e.target.value)} />
+          <input value={folder} onChange={(e) => setFolder(e.target.value)} />
           <button
             className="secondary"
             title={t("Выбрать папку", "Browse")}
-            onClick={page.browseDestinationFolder}
+            onClick={() =>
+              void pick()
+                .then((f) => {
+                  if (f) setFolder(f);
+                })
+                .catch((e) => setError(String(e)))
+            }
           >
             <Icon name="folder" />
           </button>
         </div>
       </label>
+      {disk && (
+        <small className={full ? "error" : ""}>
+          {chosenSize > 0 ? size(chosenSize) + " · " : ""}
+          {full
+            ? t("Не хватает ", "Need another ") + size(chosenSize - disk[1])
+            : t("Свободно ", "Free ") + size(disk[1])}
+        </small>
+      )}
       {(tab === 2 || /magnet:|\.torrent/i.test(tab === 1 ? list : page.urlInput)) && (
         <small>
           {t(
@@ -235,7 +266,7 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
                     close();
                   }}
                 >
-                  {t("Следующим", "Next")}
+                  {t("Поставить следующей", "Queue next")}
                 </button>
               )}
               <button
@@ -245,7 +276,7 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
                   close();
                 }}
               >
-                {t("Сейчас", "Now")}
+                {t("Запустить вместо неё", "Replace now")}
               </button>
             </div>
           </>
@@ -335,8 +366,29 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
               <option value="en">English</option>
             </select>
           </label>
+          <button
+            className="beta-option"
+            role="switch"
+            aria-checked={!!d.system.prefs?.auto}
+            disabled={!d.system.prefs}
+            onClick={() => d.system.change({ auto: !d.system.prefs?.auto })}
+          >
+            {t("Запускать при входе в систему", "Launch at login")}
+            <span />
+          </button>
           <label>
-            {t("Папка загрузок", "Downloads folder")}
+            {t("При нажатии на крестик", "When closing the window")}
+            <select
+              disabled={!d.system.prefs?.tray}
+              value={d.system.prefs?.hide && d.system.prefs?.tray ? "hide" : "exit"}
+              onChange={(e) => d.system.change({ hide: e.target.value === "hide" })}
+            >
+              <option value="hide">{t("Сворачивать в трей", "Minimize to tray")}</option>
+              <option value="exit">{t("Закрывать программу", "Exit application")}</option>
+            </select>
+          </label>
+          <label>
+            {t("Папка по умолчанию", "Default folder")}
             <div className="inline">
               <input
                 value={page.destination}
@@ -359,33 +411,12 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
         </>
       );
     case "about":
-      return (
-        <p>Voodoo Loader {d.updates.version} · aria2c · HTTP(S) / FTP / BitTorrent v1 / magnet</p>
-      );
+      return <About d={d} />;
     case "preview":
       return <code>{page.previewCommand}</code>;
     case "remove":
-      return (
-        <>
-          <p>
-            {t("Убрать отмеченные видимые задачи из списка?", "Remove checked visible tasks?")} (
-            {checked.length})
-          </p>
-          <div className="bottom">
-            <button onClick={close}>{t("Отмена", "Cancel")}</button>
-            <button
-              className="secondary"
-              disabled={!checked.length}
-              onClick={() => {
-                void page.removeSelected(checked);
-                close();
-              }}
-            >
-              {t("Убрать", "Remove")}
-            </button>
-          </div>
-        </>
-      );
+    case "repeat":
+      return <FilesDialog d={d} repeat={mode === "repeat"} />;
     case "clear":
       return (
         <>
@@ -432,10 +463,18 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
           >
             {t("Отметить / снять видимые", "Toggle visible")} · {checked.length} / {d.rows.length}
           </button>
-          <button disabled={!checked.length} onClick={() => void page.retrySelected(checked)}>
+          <button
+            disabled={!d.marked.some((x) => x.kind === "done" || x.kind === "error")}
+            onClick={() =>
+              d.confirmFiles(
+                "repeat",
+                d.marked.filter((x) => x.kind === "done" || x.kind === "error"),
+              )
+            }
+          >
             {t("Повторить отмеченные", "Retry checked")}
           </button>
-          <button disabled={!checked.length} onClick={() => show("remove")}>
+          <button disabled={!checked.length} onClick={() => d.confirmFiles("remove", d.marked)}>
             {t("Убрать отмеченные", "Remove checked")}
           </button>
           <button
@@ -445,9 +484,21 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
             {t("Открыть файл", "Open file")}
           </button>
           <button onClick={page.retryFailed}>{t("Повторить ошибки", "Retry failed")}</button>
-          <button onClick={page.removeFailed}>{t("Убрать ошибки", "Remove failed")}</button>
+          <button
+            disabled={!d.rows.some((x) => x.kind === "error")}
+            onClick={() =>
+              d.confirmFiles(
+                "remove",
+                d.rows.filter((x) => x.kind === "error"),
+              )
+            }
+          >
+            {t("Убрать ошибки", "Remove failed")}
+          </button>
           <button onClick={page.stopQueue}>{t("Остановить очередь", "Stop queue")}</button>
-          <button onClick={() => show("clear")}>{t("Очистить очередь", "Clear queue")}</button>
+          <button disabled={!d.items.length} onClick={() => d.confirmFiles("remove", d.items)}>
+            {t("Очистить очередь", "Clear queue")}
+          </button>
           <button
             onClick={async () => {
               await page.previewCurrentCommand();
@@ -477,7 +528,8 @@ export function Dialogs({ d }: { d: Desktop }) {
     about: t("О программе", "About"),
     confirm: t("Скачать сейчас?", "Download now?"),
     clear: t("Очистить очередь", "Clear queue"),
-    remove: t("Убрать отмеченные", "Remove checked"),
+    remove: t("Удаление", "Remove"),
+    repeat: t("Скачать заново", "Download again"),
     updates: t("Обновления", "Updates"),
     preview: t("Предпросмотр", "Preview"),
   };

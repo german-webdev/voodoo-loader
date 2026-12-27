@@ -9,8 +9,17 @@ test("beta downloads are opt-in, persistent and reversible", async ({ page }) =>
   });
   await page.route("https://api.github.com/repos/german-webdev/voodoo-loader/releases**", (route) =>
     route.fulfill({ json: route.request().url().endsWith("/latest") ? release("1.0.0") : [release("1.1.0-beta.2")] }));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "isTauri", { value: true });
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {
+      invoke: async (cmd: string) => cmd === "disks" ? [] : null,
+      transformCallback: () => 1,
+    }});
+  });
   await page.goto("/");
   const bell=page.getByTitle("Обновления");
+  await expect(bell).toHaveClass(/has-update/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await bell.click();
   const toggle=page.getByRole("switch");
   await expect(toggle).not.toBeChecked();
@@ -18,6 +27,8 @@ test("beta downloads are opt-in, persistent and reversible", async ({ page }) =>
   await toggle.click();
   await expect(page.getByText("Доступна версия v1.1.0-beta.2")).toBeVisible();
   await page.reload();
+  await expect(bell).toHaveAttribute("aria-label", "Доступна версия v1.1.0-beta.2");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await bell.click();
   await expect(toggle).toBeChecked();
   await expect(page.getByText("Скачать бету")).toBeVisible();

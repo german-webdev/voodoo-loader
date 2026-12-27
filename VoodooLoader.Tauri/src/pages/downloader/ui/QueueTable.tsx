@@ -1,14 +1,48 @@
 import { useState, useRef } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import type { Desktop, Row } from "../model/useDesktop";
+import { size } from "../model/useSystem";
 import { Icon } from "./Icon";
 import mark from "./art/mark.svg";
 
 function Status({ d, r }: { d: Desktop; r: Row }) {
+  const { t } = d,
+    info = r.info;
+  const phase: Record<string, string> = {
+    meta: t("Метаданные", "Metadata"),
+    check: t("Проверка", "Checking"),
+    search: t("Поиск пиров", "Finding peers"),
+    idle: t("Нет данных", "Waiting for data"),
+    connect: t("Соединение", "Connecting"),
+  };
+  const text =
+    r.kind === "done"
+      ? ""
+      : r.kind === "clock" && r.rank === 1
+        ? t("Следующая", "Next")
+        : r.kind !== "down" || !info
+          ? d.label(r)
+          : (phase[info.phase] ??
+            (r.torrent
+              ? t("С:", "S:") + (info.seeds ?? "–") + t(" П:", " P:") + (info.peers ?? "–")
+              : (info.connections ?? "–") + t(" соед.", " conn.")));
+  const title =
+    r.error ||
+    [
+      text || d.label(r),
+      r.kind === "down" && r.torrent && info
+        ? t("Сиды: ", "Seeds: ") +
+          (info.seeds ?? "–") +
+          t(" · Пиры: ", " · Peers: ") +
+          (info.peers ?? "–")
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
   return (
-    <span className={"status " + r.kind} title={r.error}>
-      <Icon name={r.kind} size={15} />
-      {d.label(r)}
+    <span className={"status " + r.kind} title={title} aria-label={title}>
+      <Icon name={r.kind === "done" ? "tick" : r.kind} size={15} />
+      {text}
     </span>
   );
 }
@@ -43,7 +77,7 @@ function more(d: Desktop, r: Row, e: MouseEvent) {
   d.setMenu({
     id: r.id,
     x: Math.max(6, Math.min(e.clientX || rect.x, window.innerWidth - 250)),
-    y: Math.max(6, Math.min(e.clientY || rect.y, window.innerHeight - 380)),
+    y: Math.max(6, Math.min(e.clientY || rect.y, window.innerHeight - 440)),
   });
 }
 function MenuButton({ d, r }: { d: Desktop; r: Row }) {
@@ -69,13 +103,14 @@ function Moves({ d, r }: { d: Desktop; r: Row }) {
           title={labels[i]}
           aria-label={labels[i]}
           className="secondary"
-          disabled={i < 2 ? r.rank === 1 : r.rank === waiting.length}
+          disabled={!r.rank || (i < 2 ? r.rank === 1 : r.rank === waiting.length)}
           onClick={() => {
             move(r, targets[i]);
             d.setMenu(null);
           }}
         >
           <Icon name={ic} />
+          {labels[i]}
         </button>
       ))}
     </div>
@@ -110,9 +145,9 @@ export function QueueMenu({ d }: { d: Desktop }) {
             <Icon name="pause" />
             {t("Приостановить", "Pause")}
           </button>
-          <Moves d={d} r={r} />
         </>
       )}
+      <Moves d={d} r={r} />
       {r.status === "Paused" && (
         <button onClick={() => void page.control("enqueue", r.id)}>
           <Icon name="clock" />
@@ -122,18 +157,75 @@ export function QueueMenu({ d }: { d: Desktop }) {
       {r.kind === "down" && (
         <button onClick={() => void page.control("defer", r.id)}>
           <Icon name="bottom" />
-          {t("В конец очереди", "Defer")}
+          {t("Отложить в конец очереди", "Defer to end")}
         </button>
       )}
       <button onClick={() => void page.setItemSelected(r.id, !r.selected)}>
         <Icon name="tick" />
         {r.selected ? t("Снять отметку", "Uncheck") : t("Отметить", "Check")}
       </button>
-      <button onClick={() => void page.removeItem(r.id)}>
+      {["done", "error"].includes(r.kind) && (
+        <button onClick={() => d.confirmFiles("repeat", [r])}>
+          <Icon name="retry" />
+          {t("Скачать заново", "Download again")}
+        </button>
+      )}
+      <button onClick={() => d.confirmFiles("remove", [r])}>
         <Icon name="close" />
-        {t("Убрать из списка", "Remove from list")}
+        {t("Удалить…", "Remove…")}
       </button>
     </div>
+  );
+}
+function Details({ r, d }: { r: Row; d: Desktop }) {
+  const { t } = d;
+  const [tab, set] = useState(0);
+  const info = r.info!;
+  const names = r.torrent
+    ? [t("Пиры", "Peers"), t("Файлы", "Files"), t("Трекеры", "Trackers")]
+    : [t("Соединения", "Connections"), t("Источники", "Sources")];
+  const list = r.torrent ? (tab === 1 ? info.files : info.trackers) : info.sources;
+  return (
+    <section className="network">
+      <div className="segments">
+        {names.map((name, i) => (
+          <button className={tab === i ? "chosen" : ""} key={i} onClick={() => set(i)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {tab === 0 ? (
+        <dl>
+          {r.torrent ? (
+            <>
+              <dt>{t("Сиды / пиры", "Seeds / peers")}</dt>
+              <dd>
+                {info.seeds ?? "—"} / {info.peers ?? "—"}
+              </dd>
+              <dt>{t("Отдача", "Upload")}</dt>
+              <dd>{info.upload || "—"}</dd>
+              <dt>{t("Отдано", "Uploaded")}</dt>
+              <dd>{info.uploaded || "—"}</dd>
+            </>
+          ) : (
+            <>
+              <dt>{t("Соединения", "Connections")}</dt>
+              <dd>{info.connections ?? "—"}</dd>
+            </>
+          )}
+          <dt>{t("Скачано", "Downloaded")}</dt>
+          <dd>{size(info.downloaded)}</dd>
+          <dt>{t("Изменение", "Last change")}</dt>
+          <dd>{info.lastChange ? new Date(info.lastChange * 1000).toLocaleTimeString() : "—"}</dd>
+        </dl>
+      ) : (
+        <div className="sources">
+          {list?.length
+            ? list.map((x, i) => <p key={i}>{x}</p>)
+            : t("Нет сведений", "No details yet")}
+        </div>
+      )}
+    </section>
   );
 }
 export function Inspector({ d }: { d: Desktop }) {
@@ -167,6 +259,7 @@ export function Inspector({ d }: { d: Desktop }) {
         <dt>{t("Папка", "Folder")}</dt>
         <dd>{r.destination}</dd>
       </dl>
+      {r.info && <Details key={r.id} d={d} r={r} />}
       {r.rank > 0 && (
         <div className="position">
           {t("В очереди", "Queue")}: {r.rank} / {d.waiting.length}
@@ -199,7 +292,7 @@ export function QueueTable({ d }: { d: Desktop }) {
         {[
           t("Имя", "Name"),
           t("Размер", "Size"),
-          t("Статус", "Status"),
+          t("Активность", "Activity"),
           t("Прогресс", "Progress"),
           t("Скорость", "Speed"),
           t("Осталось", "Time left"),
@@ -249,11 +342,20 @@ export function QueueTable({ d }: { d: Desktop }) {
               className={
                 "grid row" +
                 (selected === r ? " selected" : "") +
-                (target === r.id ? " target" : "")
+                (r.selected ? " marked" : "") +
+                (target === r.id
+                  ? r.kind === "down"
+                    ? " target swapTarget"
+                    : (d.waiting.find((x) => x.id === dragged.current)?.rank ?? 0) < r.rank
+                      ? " target after"
+                      : " target"
+                  : "")
               }
               draggable={movable}
               onContextMenu={(e) => more(d, r, e)}
               onClick={(e) => {
+                if (e.ctrlKey && !(e.target as Element).closest(".actions,.rank"))
+                  void d.page.setItemSelected(r.id, !r.selected);
                 if (!(e.target as Element).closest(".actions")) setFocus(r.id);
               }}
               onDoubleClick={(e) => {
@@ -286,9 +388,7 @@ export function QueueTable({ d }: { d: Desktop }) {
               }}
             >
               <span className="rank">
-                {r.selected ? (
-                  <Icon name="tick" />
-                ) : r.rank ? (
+                {r.rank ? (
                   <button
                     title={t("Порядок загрузки", "Queue position")}
                     onClick={(e) => more(d, r, e)}
@@ -300,16 +400,11 @@ export function QueueTable({ d }: { d: Desktop }) {
                   <Icon name="bolt" size={16} />
                 ) : null}
               </span>
-              <button
-                className="filename"
-                title={r.fileName}
-                onClick={(e) => {
-                  if (e.ctrlKey) void d.page.setItemSelected(r.id, !r.selected);
-                }}
-              >
+              <button className="filename" title={r.fileName}>
                 <span className={"file " + type}>
                   {r.torrent ? <Icon name="peers" /> : type.toUpperCase()}
                 </span>
+                {r.selected && <Icon name="tick" size={15} />}
                 <strong>{r.fileName}</strong>
               </button>
               <span>{r.totalSize}</span>

@@ -4,6 +4,98 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
 
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Info {
+    phase: String,
+    seeds: Option<u64>,
+    peers: Option<u64>,
+    connections: Option<u64>,
+    upload: String,
+    uploaded: String,
+    last_change: u64,
+    downloaded: u64,
+    trackers: Vec<String>,
+    files: Vec<String>,
+    sources: Vec<String>,
+    checked_at: u64,
+}
+fn activity(x: &mut QueueItem, v: &Value, metadata: bool, done: u64, speed: u64) {
+    let info = &mut x.info;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    if info.downloaded != done {
+        info.last_change = now;
+        info.downloaded = done;
+    }
+    info.connections = v["connections"].as_str().and_then(|s| s.parse().ok());
+    info.seeds = v["numSeeders"]
+        .as_str()
+        .and_then(|s| s.parse().ok())
+        .or(info.seeds);
+    info.upload = format!("{}/s", bytes(number(&v["uploadSpeed"])));
+    info.uploaded = bytes(number(&v["uploadLength"]));
+    info.phase = if v["status"] == "complete" {
+        "done"
+    } else if v["verifyIntegrityPending"] == "true" || v["verifiedLength"].is_string() {
+        "check"
+    } else if metadata {
+        "meta"
+    } else if speed > 0 {
+        "transfer"
+    } else if !v["infoHash"].is_null() && info.connections == Some(0) {
+        "search"
+    } else if info.connections.unwrap_or(0) > 0 {
+        "idle"
+    } else {
+        "connect"
+    }
+    .into();
+    let host = |u: &Value| {
+        url::Url::parse(u.as_str()?)
+            .ok()?
+            .host_str()
+            .map(str::to_string)
+    };
+    info.trackers = v["bittorrent"]["announceList"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|x| x.as_array().into_iter().flatten())
+        .filter_map(host)
+        .take(16)
+        .collect();
+    info.sources = v["files"][0]["uris"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|u| host(&u["uri"]))
+        .take(12)
+        .collect();
+}
+
+fn peers(rpc: &Aria, gid: &str, x: &mut QueueItem, s: &Value) {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    if s["infoHash"].is_null()
+        || s["status"] != "active"
+        || now.saturating_sub(x.info.checked_at) < 3
+    {
+        return;
+    }
+    x.info.checked_at = now;
+    let list = rpc.call("getPeers", vec![json!(gid)]).ok();
+    x.info.peers = list.as_ref().and_then(Value::as_array).map(|p| {
+        let seeds = p.iter().filter(|v| v["seeder"] == "true").count();
+        x.info.seeds = Some(seeds as u64);
+        (p.len() - seeds) as u64
+    });
+}
+
 pub fn schedule(q: &mut QueueRuntime) {
     if !q.is_running {
         return;
@@ -47,7 +139,12 @@ fn status(rpc: &Aria, gid: &str) -> Result<Value, String> {
                 "followedBy",
                 "bittorrent",
                 "infoHash",
-                "connections"
+                "connections",
+                "numSeeders",
+                "uploadSpeed",
+                "uploadLength",
+                "verifiedLength",
+                "verifyIntegrityPending"
             ]),
         ],
     )
@@ -90,6 +187,7 @@ fn update(x: &mut QueueItem, v: &Value) -> Result<(), String> {
     let total = number(&v["totalLength"]);
     let done = number(&v["completedLength"]);
     let speed = number(&v["downloadSpeed"]);
+    activity(x, v, metadata, done, speed);
     x.total_size = if metadata {
         "Метаданные".into()
     } else if total == 0 {
@@ -121,25 +219,28 @@ fn update(x: &mut QueueItem, v: &Value) -> Result<(), String> {
         .filter_map(|f| f["path"].as_str())
         .filter(|p| !p.is_empty())
         .collect();
+    if !metadata {
+        files::track(x, &selected, done);
+        x.info.files = selected
+            .iter()
+            .filter_map(|s| Path::new(s).file_name()?.to_str().map(str::to_owned))
+            .take(120)
+            .collect();
+    }
     if let Some(name) = v["bittorrent"]["info"]["name"].as_str() {
         x.file_name = name.into();
     } else if !metadata {
         if let Some(name) = selected.first().and_then(|p| Path::new(p).file_name()) {
-            x.file_name = name.to_string_lossy().into_owned();
+            x.file_name = x
+                .options
+                .file_name
+                .as_ref()
+                .map(|n| files::named(n, &name.to_string_lossy()))
+                .unwrap_or_else(|| name.to_string_lossy().into_owned());
         }
     }
     if state == "complete" {
-        let root = std::fs::canonicalize(&x.destination).map_err(|_| "Папка не найдена")?;
-        if selected.is_empty() {
-            return Err("Движок не вернул путь к файлу".into());
-        }
-        for path in &selected {
-            let canon = std::fs::canonicalize(path).map_err(|_| "Файл не найден на диске")?;
-            if !canon.starts_with(&root) || !canon.is_file() {
-                return Err("Некорректный путь результата".into());
-            }
-        }
-        x.path = Some(selected[0].to_owned());
+        files::finish(x, &selected, !v["infoHash"].is_null())?;
         x.progress = 100.;
         x.status = "Completed".into();
         x.speed = "0 MB/s".into();
@@ -155,7 +256,12 @@ pub struct Worker {
 }
 
 impl Worker {
-    fn sync(&mut self, work: &mut [QueueItem], running: bool) -> Result<(), String> {
+    fn sync(
+        &mut self,
+        work: &mut [QueueItem],
+        running: bool,
+        detach: &HashSet<String>,
+    ) -> Result<(), String> {
         if self.rpc.is_none() && running {
             self.rpc = Some(Aria::spawn(&aria::binary()?, false)?);
         }
@@ -175,12 +281,16 @@ impl Worker {
                 let _ = rpc.call("removeDownloadResult", vec![json!(old)]);
                 s = status(rpc, gid)?;
             }
-            if item
-                .as_ref()
-                .is_none_or(|x| matches!(x.status.as_str(), "Canceled" | "Failed" | "Completed"))
+            if detach.contains(id)
+                || item.as_ref().is_none_or(|x| {
+                    matches!(x.status.as_str(), "Canceled" | "Failed" | "Completed")
+                })
             {
                 if !matches!(s["status"].as_str(), Some("error" | "removed" | "complete")) {
-                    if rpc.call("forceRemove", vec![json!(gid)]).is_err() {
+                    let _ = rpc.call("forceRemove", vec![json!(gid)]);
+                    if !status(rpc, gid).is_ok_and(|v| {
+                        matches!(v["status"].as_str(), Some("error" | "removed" | "complete"))
+                    }) {
                         // A magnet may have just switched to its payload GID.
                         continue;
                     }
@@ -200,6 +310,9 @@ impl Worker {
                 }
                 _ => {}
             }
+            if wanted {
+                peers(rpc, gid, x, &s);
+            }
             if let Err(e) = update(x, &s) {
                 fail(x, e);
             }
@@ -216,7 +329,11 @@ impl Worker {
             self.gids.remove(&id);
         }
         for x in work {
-            if running && x.status == "Downloading" && !self.gids.contains_key(&x.id) {
+            if running
+                && !detach.contains(&x.id)
+                && x.status == "Downloading"
+                && !self.gids.contains_key(&x.id)
+            {
                 match rpc.add(x) {
                     Ok(gid) => {
                         self.gids.insert(x.id.clone(), gid);
@@ -242,11 +359,26 @@ fn fail(x: &mut QueueItem, msg: String) {
 pub fn spawn(app: AppHandle, store: Arc<QueueStore>) -> thread::JoinHandle<()> {
     let handle = thread::spawn(move || {
         let mut worker = Worker::default();
+        let mut previous = Vec::new();
+        let mut last = std::time::Instant::now();
         while !store.exit.load(std::sync::atomic::Ordering::Acquire) {
             tick(&store, &mut worker, |snapshot| {
                 let _ = emit_snapshot(&app, snapshot);
             });
+            if last.elapsed() >= Duration::from_secs(3) {
+                if let Err(e) = session::checkpoint(&store, &mut previous) {
+                    let _ = app.emit(
+                        "desktop-error",
+                        format!("Не удалось сохранить очередь: {e}"),
+                    );
+                }
+                last = std::time::Instant::now();
+            }
             thread::sleep(Duration::from_millis(300));
+        }
+        drop(worker);
+        if let Err(e) = session::checkpoint(&store, &mut previous) {
+            eprintln!("Queue save failed: {e}");
         }
     });
     // Shutdown joins this thread before the WebView runtime exits.
@@ -254,6 +386,7 @@ pub fn spawn(app: AppHandle, store: Arc<QueueStore>) -> thread::JoinHandle<()> {
 }
 
 fn tick(store: &QueueStore, worker: &mut Worker, emit: impl FnOnce(&QueueSnapshot)) {
+    let _gate = store.gate.lock().unwrap();
     let (mut work, running) = {
         let mut q = store.runtime.lock().unwrap();
         if !q.is_running && worker.gids.is_empty() {
@@ -264,7 +397,8 @@ fn tick(store: &QueueStore, worker: &mut Worker, emit: impl FnOnce(&QueueSnapsho
     };
     // Never block a GUI command on a network call or engine startup.
     let before = work.iter().map(|x| x.status.clone()).collect::<Vec<_>>();
-    if let Err(e) = worker.sync(&mut work, running) {
+    let detach = store.detach.lock().unwrap().clone();
+    if let Err(e) = worker.sync(&mut work, running, &detach) {
         for x in &mut work {
             if x.status == "Downloading" || worker.gids.contains_key(&x.id) {
                 fail(x, e.clone());
@@ -272,6 +406,7 @@ fn tick(store: &QueueStore, worker: &mut Worker, emit: impl FnOnce(&QueueSnapsho
         }
         *worker = Worker::default();
     }
+    *store.live.lock().unwrap() = worker.gids.keys().cloned().collect();
     let snapshot = {
         let mut q = store.runtime.lock().unwrap();
         let mut messages = vec![];
@@ -279,6 +414,8 @@ fn tick(store: &QueueStore, worker: &mut Worker, emit: impl FnOnce(&QueueSnapsho
             let Some(x) = q.items.iter_mut().find(|x| x.id == res.id) else {
                 continue;
             };
+            x.storage = res.storage;
+            x.info = res.info;
             if x.status != original
                 && (!matches!(res.status.as_str(), "Failed" | "Completed")
                     || x.status == "Canceled")
@@ -314,6 +451,7 @@ fn tick(store: &QueueStore, worker: &mut Worker, emit: impl FnOnce(&QueueSnapsho
         }
         if !q.items.iter().any(|i| is_active_status(&i.status)) {
             q.is_running = false;
+            q.is_paused = false;
         }
         snapshot_from_runtime(&q)
     };
@@ -331,6 +469,90 @@ mod tests {
         let data = STANDARD.encode(std::fs::read(source.join("demo.torrent")).unwrap());
         let root = tempfile::tempdir().unwrap();
         let base = std::env::var("VL_HTTP").unwrap();
+        {
+            let store = QueueStore::default();
+            let mut worker = Worker {
+                rpc: Some(Aria::spawn(&aria::binary().unwrap(), true).unwrap()),
+                ..Default::default()
+            };
+            for i in 0..5 {
+                insert_tasks(
+                    &store,
+                    vec![format!("{base}/payload.bin")],
+                    root.path().join(format!("dst{i}")).display().to_string(),
+                    aria::Options::default(),
+                )
+                .unwrap();
+            }
+            store.runtime.lock().unwrap().is_running = true;
+            for _ in 0..120 {
+                tick(&store, &mut worker, |_| {});
+                if !store.runtime.lock().unwrap().is_running {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+            for i in 0..5 {
+                assert!(
+                    std::fs::read(root.path().join(format!("dst{i}/payload.bin"))).unwrap()
+                        == expected
+                );
+            }
+            eprintln!("5 parallel transfers: destinations verified");
+        }
+        {
+            let store = QueueStore::default();
+            let mut worker = Worker {
+                rpc: Some(Aria::spawn(&aria::binary().unwrap(), true).unwrap()),
+                ..Default::default()
+            };
+            for i in 0..2 {
+                insert_tasks(
+                    &store,
+                    vec![format!("{base}/payload.bin")],
+                    root.path().join(format!("swap{i}")).display().to_string(),
+                    aria::Options::default(),
+                )
+                .unwrap();
+            }
+            insert_tasks(
+                &store,
+                vec!["local.torrent".into()],
+                root.path().join("swapped").display().to_string(),
+                aria::Options {
+                    torrent: Some(Arc::new(data.clone())),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            {
+                let mut q = store.runtime.lock().unwrap();
+                q.max_simultaneous_downloads = 2;
+                q.is_running = true;
+            }
+            tick(&store, &mut worker, |_| {});
+            let (victim, chosen) = {
+                let mut q = store.runtime.lock().unwrap();
+                let a = q.items[0].id.clone();
+                let c = q.items[2].id.clone();
+                assert_eq!(q.items[2].status, "Queued");
+                task_control::apply(&mut q, task_control::TaskAction::Start, &c, Some(&a), 2)
+                    .unwrap();
+                (a, c)
+            };
+            tick(&store, &mut worker, |_| {});
+            thread::sleep(Duration::from_millis(450));
+            let rpc = worker.rpc.as_ref().unwrap();
+            assert_eq!(
+                status(rpc, &worker.gids[&victim]).unwrap()["status"],
+                "paused"
+            );
+            assert_eq!(
+                status(rpc, &worker.gids[&chosen]).unwrap()["status"],
+                "active"
+            );
+            eprintln!("2 slots: verified preemption via RPC");
+        }
         for (name, url) in [
             ("http", format!("{base}/redirect")),
             ("404", format!("{base}/missing")),
@@ -351,6 +573,9 @@ mod tests {
                 user_agent: "Mozilla/5.0".into(),
                 ..Default::default()
             };
+            if name == "http" {
+                opts.file_name = Some("Мой файл".into());
+            }
             if name == "torrent" {
                 opts.torrent = Some(Arc::new(data.clone()));
                 opts.selection = vec![1];
@@ -371,7 +596,11 @@ mod tests {
                 if i % 50 == 0 {
                     eprintln!("{name}: {} {} {}%", x.status, x.total_size, x.progress);
                 }
-                if name == "http" && !paused && x.progress > 0. && x.progress < 100. {
+                if matches!(name, "http" | "torrent" | "magnet")
+                    && !paused
+                    && x.progress > 0.
+                    && x.progress < 80.
+                {
                     store.runtime.lock().unwrap().is_running = false;
                     tick(&store, &mut worker, |_| {});
                     thread::sleep(Duration::from_millis(450));
@@ -380,7 +609,20 @@ mod tests {
                         status(worker.rpc.as_ref().unwrap(), gid).unwrap()["status"],
                         "paused"
                     );
-                    store.runtime.lock().unwrap().is_running = true;
+                    drop(worker);
+                    let path = root.path().join("session.json");
+                    store.disk.set(path.clone()).unwrap();
+                    store.runtime.lock().unwrap().is_paused = true;
+                    session::checkpoint(&store, &mut vec![]).unwrap();
+                    let mut restored = session::decode(&std::fs::read(path).unwrap()).unwrap();
+                    assert!(restored.is_paused);
+                    restored.is_paused = false;
+                    restored.is_running = true;
+                    *store.runtime.lock().unwrap() = restored;
+                    worker = Worker {
+                        rpc: Some(Aria::spawn(&aria::binary().unwrap(), true).unwrap()),
+                        ..Default::default()
+                    };
                     paused = true;
                 }
                 if matches!(x.status.as_str(), "Completed" | "Failed") {
@@ -402,9 +644,13 @@ mod tests {
             } else {
                 expected.as_slice()
             };
-            assert!(std::fs::read(x.path.unwrap()).unwrap() == expected);
             if name == "http" {
-                assert!(paused);
+                assert_eq!(x.file_name, "Мой файл.bin");
+                assert!(source.join("ranged").is_file(), "lost partial download");
+            }
+            assert!(std::fs::read(x.path.unwrap()).unwrap() == expected);
+            if matches!(name, "http" | "torrent" | "magnet") {
+                assert!(paused, "missed restart for {name}");
             }
             eprintln!("{name}: byte-for-byte match {}", expected.len());
         }

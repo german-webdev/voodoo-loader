@@ -1,0 +1,172 @@
+.a2 .diskCard {
+  border-top: 1px solid var(--line);
+  padding: 11px 3px 0;
+  max-height: 158px;
+  overflow: auto;
+  flex: none;
+}
+.a2 .diskCard .space {
+  width: 100%;
+  height: auto;
+  padding: 0;
+  justify-content: start;
+  text-align: left;
+  color: var(--ink);
+  font-size: 13px;
+}
+.a2 .space small {
+  display: block;
+  color: var(--dim);
+  font-size: 11px;
+  margin-bottom: 3px;
+}
+.a2 .diskLabel {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--dim);
+  margin: 10px 0 5px;
+}
+.a2 .capacity {
+  height: 4px;
+  background: var(--track);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.a2 .capacity i {
+  height: 100%;
+  display: block;
+}
+.a2.slim .diskCard {
+  display: none;
+}
+.a2 .bulk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  background: var(--tint);
+  padding: 4px 10px;
+  margin: 0 12px 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.a2 .bulk strong {
+  color: var(--accent);
+  padding: 0 8px;
+}
+.a2 .bulk button {
+  height: 32px;
+  padding: 0 9px;
+}
+.a2 .row.marked {
+  background: color-mix(in srgb, var(--aqua) 8%, transparent);
+  box-shadow: inset 3px 0 var(--aqua);
+}
+.a2 .row.marked .filename > svg {
+  color: var(--aqua);
+  flex: none;
+}
+.a2 .danger {
+  color: var(--bad);
+}
+.a2 #pop {
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  width: 238px;
+}
+.a2 #pop .steps,
+.a2 .position .steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding-block: 6px;
+}
+.a2 #pop .steps button,
+.a2 .position .steps button {
+  width: 100%;
+  height: 28px;
+  display: flex;
+  justify-content: start;
+  gap: 5px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.a2 .network {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.a2 .network .segments button {
+  flex: 1;
+  font-size: 12px;
+  padding: 0 4px;
+  height: 28px;
+}
+.a2 .network .sources {
+  overflow: auto;
+  max-height: 125px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--dim);
+}
+.a2 .network dl {
+  gap: 6px;
+}
+.a2 .status {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  gap: 5px;
+}
+.a2 .status svg {
+  flex: none;
+}
+.a2 .aboutBox {
+  text-align: center;
+}
+.a2 .aboutBox img {
+  width: 76px;
+  margin: 0 auto;
+}
+.a2 .aboutBox h2 {
+  margin: 8px auto 2px;
+}
+.a2 .aboutBox p {
+  line-height: 1.55;
+  margin: 16px 0;
+}
+.a2 .aboutBox .bottom {
+  margin-top: 22px;
+  justify-content: center;
+}
+.a2 .form .error {
+  color: var(--bad);
+}
+.a2 .toolbar .slots span {
+  font-size: 12px;
+}
+.a2 .row.target.swapTarget {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+}
+.a2 .toolbar h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.a2 .has-update::after {
+  width: 9px;
+  height: 9px;
+  box-shadow: 0 0 8px #bcf78388;
+  border: 1px solid var(--panel);
+}
+@media (max-width: 1110px) {
+  .a2 .toolbar .slots {
+    gap: 4px;
+  }
+  .a2 .toolbar #orderReset {
+    font-size: 0;
+    gap: 0;
+  }
+}

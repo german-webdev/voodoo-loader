@@ -6,6 +6,19 @@ export type QueueSortBy = "added" | "extension" | "priority";
 export type QueuePriority = "High" | "Medium" | "Low";
 
 export interface QueueItem {
+  info?: {
+    phase: string;
+    seeds: number | null;
+    peers: number | null;
+    connections: number | null;
+    upload: string;
+    uploaded: string;
+    downloaded: number;
+    lastChange: number;
+    trackers: string[];
+    files: string[];
+    sources: string[];
+  };
   path?: string;
   error?: string;
   id: string;

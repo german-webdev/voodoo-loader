@@ -1,3 +1,4 @@
+import { useSystem } from "./useSystem";
 import { useState } from "react";
 import type { QueueItem } from "../../../entities/queue/model/types";
 import { parseSizeToMb } from "../../../shared/lib/numbers";
@@ -25,6 +26,7 @@ export type Popup =
   | "tools"
   | "preview"
   | "clear"
+  | "repeat"
   | "remove"
   | "about";
 export function useDesktop() {
@@ -41,6 +43,12 @@ export function useDesktop() {
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [swap, setSwap] = useState<{ item: Row; other: Row } | null>(null);
   const [tab, setTab] = useState(0);
+  const [targets, setTargets] = useState<Row[]>([]);
+  function confirmFiles(action: "remove" | "repeat", chosen: Row[]) {
+    setTargets(chosen);
+    show(action);
+  }
+  const system = useSystem(popup, show, setTab, page);
   const updates = useUpdates(popup === "updates");
   const limit = settings.maxSimultaneousDownloads;
   const active = snapshot.items.filter((x) => x.status === "Downloading");
@@ -82,7 +90,7 @@ export function useDesktop() {
   const matches = (r: Row, f: Filter) =>
     f === "all" || r.kind === f || (f === "peers" && r.torrent) || (f === "link" && !r.torrent);
   const waiting = items.filter((r) => r.rank);
-  const canDrag = !sort && !query && ["all", "clock"].includes(filter);
+  const canDrag = !sort && !query && ["all", "clock", "link", "peers"].includes(filter);
   const rows = items.filter(
     (r) => matches(r, filter) && r.fileName.toLowerCase().includes(query.toLowerCase()),
   );
@@ -112,12 +120,14 @@ export function useDesktop() {
   function move(r: Row, to: number) {
     const other = waiting[to - 1];
     if (other && other.id !== r.id) {
+      if (!canDrag) reset();
       setFocus(r.id);
       void page.control("move", r.id, other.id);
     }
   }
   function start(item: Row, victim?: Row) {
     setFocus(item.id);
+    if (!canDrag || filter === "clock") reset();
     const other = victim ?? items.filter((r) => r.kind === "down").pop();
     if (other && limit && active.length >= limit) {
       setSwap({ item, other });
@@ -133,7 +143,7 @@ export function useDesktop() {
       case "error":
         return page.retryItem(r.id);
       case "done":
-        return page.reveal(r.destination,r.path);
+        return page.reveal(r.destination, r.path);
       default:
         if (suspended) return page.startQueue();
         return start(r);
@@ -152,21 +162,26 @@ export function useDesktop() {
   const actionName = (r: Row) =>
     suspended && r.status === "Downloading"
       ? t("Продолжить все", "Resume all")
-      :
-    ({
-      ...names,
-      down: t("Приостановить", "Pause"),
-      pause: t("Продолжить", "Resume"),
-      clock: t("Скачать сейчас", "Download now"),
-      error: t("Повторить", "Retry"),
-      done: t("В папке", "Show in folder"),
-      up: t("Остановить раздачу", "Stop seeding"),
-    })[r.kind];
+      : {
+          ...names,
+          down: t("Приостановить", "Pause"),
+          pause: t("Продолжить", "Resume"),
+          clock: t("Скачать сейчас", "Download now"),
+          error: t("Повторить", "Retry"),
+          done: t("В папке", "Show in folder"),
+          up: t("Остановить раздачу", "Stop seeding"),
+        }[r.kind];
   const add = () => {
     setTab(0);
     show("add");
   };
   return {
+    targets,
+    confirmFiles,
+    system,
+    focus,
+    active,
+    marked: rows.filter((r) => r.selected),
     page,
     updates,
     t,
