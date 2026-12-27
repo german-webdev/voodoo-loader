@@ -43,25 +43,24 @@ fn public(ip: Ipv4Addr) -> bool {
 
 fn decode(data: &[u8], transaction: &[u8; 4]) -> Option<Vec<Node>> {
     let reply: Packet = serde_bencode::from_bytes(data).ok()?;
+    let (nodes, remainder) = reply.r.nodes.as_chunks::<26>();
     if reply.t.as_ref() != transaction
         || reply.y.as_ref() != b"r"
         || reply.r.id.len() != 20
-        || !reply.r.nodes.chunks_exact(26).remainder().is_empty()
+        || !remainder.is_empty()
     {
         return None;
     }
     Some(
-        reply
-            .r
-            .nodes
-            .chunks_exact(26)
+        nodes
+            .iter()
             .filter_map(|raw| {
                 let ip = Ipv4Addr::new(raw[20], raw[21], raw[22], raw[23]);
                 let port = u16::from_be_bytes([raw[24], raw[25]]);
                 if !public(ip) || port < 1024 || raw[..20] == [0; 20] {
                     return None;
                 }
-                raw.try_into().ok()
+                Some(*raw)
             })
             .take(8)
             .collect(),
