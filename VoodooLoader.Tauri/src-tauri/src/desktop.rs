@@ -15,11 +15,19 @@ pub fn show(app: &AppHandle) {
 }
 
 fn tray(app: &AppHandle) -> bool {
-    if app.tray_by_id("voodoo").is_none() {
-        return false;
-    }
     #[cfg(target_os = "linux")]
-    return std::process::Command::new("/usr/bin/gdbus")
+    {
+        app.tray_by_id("voodoo").is_some() && has_tray_watcher()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        app.tray_by_id("voodoo").is_some()
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn has_tray_watcher() -> bool {
+    std::process::Command::new("/usr/bin/gdbus")
         .args([
             "call",
             "--session",
@@ -32,9 +40,7 @@ fn tray(app: &AppHandle) -> bool {
             "org.kde.StatusNotifierWatcher",
         ])
         .output()
-        .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("true"));
-    #[cfg(not(target_os = "linux"))]
-    true
+        .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("true"))
 }
 
 pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
