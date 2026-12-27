@@ -1,39 +1,34 @@
-# Branch Protection and Required Checks
+# Voodoo Loader quality checks
 
-This repository uses a QA gate on every feature branch and pull request.
+Run `npm ci` in `VoodooLoader.Tauri` after cloning. Its prepare script connects
+Git to Husky. From the repository root, `git config --get core.hooksPath`
+should print `VoodooLoader.Tauri/.husky/_`. Install Rust with rustfmt and
+Clippy. Open the application subfolder in VS Code to use its recommended
+extensions and format-on-save settings.
 
-## Local guardrail (before push)
+## Local workflow
 
-1. Configure hooks path once:
+- **pre-commit** runs lint-staged. ESLint fixes JS/TS, Prettier formats web
+  files and rustfmt formats staged Rust files. Leave lint-staged's backup and
+  partial-staging protection enabled.
+- **commit-msg** checks Conventional Commit titles such as
+  `fix(queue): preserve paused downloads`. Git-generated merge, revert and
+  autosquash titles are accepted.
+- **pre-push** runs `npm run check:prepush`: version consistency, Prettier,
+  ESLint (zero warnings), TypeScript, module boundaries, Jest, production
+  and Storybook builds, rustfmt, Clippy and Rust tests.
 
-```bash
-./scripts/install_git_hooks.sh
-```
+Use `npm run format` and `npm run lint:fix` in the application folder to
+apply frontend fixes. For local browser tests install Chromium once with
+`npx playwright install chromium`, then run `npm run e2e -- --update-snapshots=none`.
+Review visual changes before intentionally updating any baseline.
 
-or
+## Pull requests
 
-```powershell
-scripts\install_git_hooks.ps1
-```
-
-2. The `pre-push` hook runs `scripts/qa_gate.sh` and blocks push on failure.
-
-## GitHub guardrail (before merge)
-
-Configure branch protection for `master` in repository settings:
-
-1. Settings -> Branches -> Add branch protection rule.
-2. Branch name pattern: `master`.
-3. Enable `Require a pull request before merging`.
-4. Enable `Require status checks to pass before merging`.
-5. Add required check: `QA Gate / qa`.
-6. Optional but recommended: `Require branches to be up to date before merging`.
-7. Optional but recommended: restrict who can push to `master`.
-
-## Expected workflow
-
-1. Create feature branch: `dev/<type>/<short-name>`.
-2. Implement changes.
-3. Local push is blocked until QA gate is green.
-4. Open PR.
-5. Merge only after `QA Gate / qa` is green in GitHub.
+Use a feature branch and wait for Tauri QA before merging to master.
+Frontend Quality and Rust Quality repeat the local checks. CI also runs
+functional browser tests on Ubuntu and compares screenshots where a platform
+baseline exists. Dependency audit blocks high/critical production npm findings.
+The full npm and RustSec reports are advisory while existing findings are triaged.
+Merging does not publish an application version. Releases use a separate
+manual workflow.

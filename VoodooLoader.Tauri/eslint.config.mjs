@@ -1,4 +1,5 @@
 import js from "@eslint/js";
+import globals from "globals";
 import eslintConfigPrettier from "eslint-config-prettier";
 import jestDom from "eslint-plugin-jest-dom";
 import reactHooks from "eslint-plugin-react-hooks";
@@ -16,18 +17,24 @@ export default tseslint.config(
       "src-tauri/target/**",
       "playwright-report/**",
       "test-results/**",
-      "**/*.cjs",
+      "src-tauri/gen/**",
+      "releases/**",
     ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...tseslint.configs.stylistic,
   {
-    files: [
-      "src/**/*.{ts,tsx}",
-      ".storybook/*.ts",
-      "playwright.config.ts",
-    ],
+    files: ["**/*.{mjs,cjs}"],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["**/*.cjs"],
+    languageOptions: { sourceType: "commonjs" },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}", ".storybook/*.ts", "playwright.config.ts"],
     languageOptions: {
       parserOptions: {
         projectService: true,
@@ -45,10 +52,7 @@ export default tseslint.config(
       ...testingLibrary.configs.react.rules,
       ...jestDom.configs["flat/recommended"].rules,
       "@typescript-eslint/consistent-type-definitions": "off",
-      "react-refresh/only-export-components": [
-        "warn",
-        { allowConstantExport: true },
-      ],
+      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/consistent-type-imports": [
         "error",
         { prefer: "type-imports", disallowTypeAnnotations: false },

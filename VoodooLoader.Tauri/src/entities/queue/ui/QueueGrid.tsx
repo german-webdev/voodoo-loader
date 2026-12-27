@@ -173,7 +173,8 @@ function measureNodeIntrinsicWidth(node: HTMLElement): number {
     parsePixelValue(computedStyle.paddingLeft) + parsePixelValue(computedStyle.paddingRight);
 
   const visibleChildren = Array.from(node.children).filter(
-    (child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute("data-resize-handle"),
+    (child): child is HTMLElement =>
+      child instanceof HTMLElement && !child.hasAttribute("data-resize-handle"),
   );
 
   const gap = parsePixelValue(computedStyle.columnGap || computedStyle.gap);
@@ -195,9 +196,7 @@ function readRootPixelVariable(variableName: string, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function buildGridColumnsTemplate(
-  columnWidths: Partial<Record<QueueColumnId, number>>,
-): string {
+function buildGridColumnsTemplate(columnWidths: Partial<Record<QueueColumnId, number>>): string {
   return QUEUE_COLUMNS.map((column) => {
     const width = columnWidths[column.id];
     if (typeof width === "number") {
@@ -515,25 +514,28 @@ export function QueueGrid({
     [onSetDraggedItemId, serverOrderIds],
   );
 
-  const onDragOver = useCallback((event: DragOverEvent) => {
-    const activeId = String(event.active.id);
-    const overId = event.over ? String(event.over.id) : null;
-    if (!overId || activeId === overId) {
-      return;
-    }
-
-    lastValidOverIdRef.current = overId;
-
-    setOptimisticOrderIds((prev) => {
-      const source = prev ?? serverOrderIds;
-      const oldIndex = source.indexOf(activeId);
-      const newIndex = source.indexOf(overId);
-      if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) {
-        return source;
+  const onDragOver = useCallback(
+    (event: DragOverEvent) => {
+      const activeId = String(event.active.id);
+      const overId = event.over ? String(event.over.id) : null;
+      if (!overId || activeId === overId) {
+        return;
       }
-      return arrayMove(source, oldIndex, newIndex);
-    });
-  }, [serverOrderIds]);
+
+      lastValidOverIdRef.current = overId;
+
+      setOptimisticOrderIds((prev) => {
+        const source = prev ?? serverOrderIds;
+        const oldIndex = source.indexOf(activeId);
+        const newIndex = source.indexOf(overId);
+        if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) {
+          return source;
+        }
+        return arrayMove(source, oldIndex, newIndex);
+      });
+    },
+    [serverOrderIds],
+  );
 
   const onDragEnd = useCallback(
     (event: DragEndEvent) => {

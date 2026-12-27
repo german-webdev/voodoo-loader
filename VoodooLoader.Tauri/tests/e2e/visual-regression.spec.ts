@@ -21,7 +21,7 @@ function withTauriMocks() {
     url: string;
     destination: string;
     fileName: string;
-    info?: Record<string,unknown>;
+    info?: Record<string, unknown>;
     status: "Queued" | "Downloading" | "Completed" | "Failed" | "Canceled";
     progress: number;
     speed: string;
@@ -62,7 +62,22 @@ function withTauriMocks() {
         (fileName, i): MockQueueItem => ({
           fileName,
           id: "item-" + (i + 1),
-          info:i<2?{phase:"transfer",connections:16,peers:34,seeds:12,upload:"1.8 MB/s",uploaded:"842 MB",downloaded:8500000000,lastChange:0,files:[fileName],trackers:[],sources:[]}:undefined,
+          info:
+            i < 2
+              ? {
+                  phase: "transfer",
+                  connections: 16,
+                  peers: 34,
+                  seeds: 12,
+                  upload: "1.8 MB/s",
+                  uploaded: "842 MB",
+                  downloaded: 8500000000,
+                  lastChange: 0,
+                  files: [fileName],
+                  trackers: [],
+                  sources: [],
+                }
+              : undefined,
           status: i < 2 ? "Downloading" : i < 5 ? "Queued" : "Completed",
           totalSize: ["12.4 GB", "2.1 GB", "31 MB", "870 MB", "96 MB", "317 MB", "43 MB", "102 MB"][
             i
@@ -72,7 +87,7 @@ function withTauriMocks() {
           eta: i < 2 ? "03:41" : "--",
           url: i ? "https://example.org/file" : "magnet:?xt=demo",
           destination: "D:\\Downloads",
-          selected: i===2,
+          selected: i === 2,
           priority: "Medium",
         }),
       ),
@@ -113,9 +128,10 @@ function withTauriMocks() {
     invoke: async (cmd: string, args?: Record<string, unknown>) => {
       switch (cmd) {
         case "control_task":
-          sessionStorage.setItem("queueCommand",JSON.stringify([args?.action,args?.id]));
+          sessionStorage.setItem("queueCommand", JSON.stringify([args?.action, args?.id]));
           return deepClone(state.snapshot);
-        case "disks": return [["D:",137438953472,549755813888]];
+        case "disks":
+          return [["D:", 137438953472, 549755813888]];
         case "queue_snapshot":
           return deepClone(state.snapshot);
         case "add_queue_item": {
@@ -340,12 +356,21 @@ test.describe("A2 desktop", () => {
     await page.getByTestId("queue-row-item-1").click({ button: "right" });
     const menu = page.locator("#pop");
     await expect(menu.locator("button")).toHaveText([
-      "Выше", "В начало", "Ниже", "В конец", "Приостановить", "Отметить", "Удалить…", "Свойства",
+      "Выше",
+      "В начало",
+      "Ниже",
+      "В конец",
+      "Приостановить",
+      "Отметить",
+      "Удалить…",
+      "Свойства",
     ]);
-    await expect(menu.getByRole("button", {name: "В конец"})).toBeEnabled();
+    await expect(menu.getByRole("button", { name: "В конец" })).toBeEnabled();
     await snapshot(menu, "a2-menu.png");
-    await menu.getByRole("button", {name: "В конец"}).click();
-    expect(await page.evaluate(()=>sessionStorage.getItem("queueCommand"))).toBe(JSON.stringify(["defer","item-1"]));
+    await menu.getByRole("button", { name: "В конец" }).click();
+    expect(await page.evaluate(() => sessionStorage.getItem("queueCommand"))).toBe(
+      JSON.stringify(["defer", "item-1"]),
+    );
     await page.getByRole("button", { name: "Добавить", exact: true }).click();
     await snapshot(page.getByRole("dialog"), "a2-add.png");
     await page.getByRole("button", { name: "Список" }).click();

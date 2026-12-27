@@ -5,3 +5,7 @@ storybook-static
 playwright-report
 test-results
 src-tauri/target
+src-tauri/gen
+src-tauri/aria2-notices
+src-tauri/binaries
+releases

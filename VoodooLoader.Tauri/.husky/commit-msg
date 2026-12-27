@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+set -e
+
+node VoodooLoader.Tauri/scripts/check-commit.cjs "$1"
