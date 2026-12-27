@@ -76,8 +76,8 @@ function more(d: Desktop, r: Row, e: MouseEvent) {
   const rect = e.currentTarget.getBoundingClientRect();
   d.setMenu({
     id: r.id,
-    x: Math.max(6, Math.min(e.clientX || rect.x, window.innerWidth - 250)),
-    y: Math.max(6, Math.min(e.clientY || rect.y, window.innerHeight - 440)),
+    x: Math.max(6, Math.min(e.clientX || rect.x, window.innerWidth - 252)),
+    y: Math.max(6, Math.min(e.clientY || rect.y, window.innerHeight - 312)),
   });
 }
 function MenuButton({ d, r }: { d: Desktop; r: Row }) {
@@ -93,26 +93,32 @@ function MenuButton({ d, r }: { d: Desktop; r: Row }) {
 }
 function Moves({ d, r }: { d: Desktop; r: Row }) {
   const { t, move, waiting } = d;
-  const targets = [1, r.rank - 1, r.rank + 1, waiting.length];
-  const labels = [t("В начало", "First"), t("Выше", "Up"), t("Ниже", "Down"), t("В конец", "Last")];
+  const steps = [
+    { icon: "up", label: t("Выше", "Up"), to: r.rank - 1 },
+    { icon: "top", label: t("В начало", "First"), to: 1 },
+    { icon: "down", label: t("Ниже", "Down"), to: r.rank + 1 },
+    { icon: "bottom", label: t("В конец", "Last"), to: waiting.length },
+  ] as const;
   return (
     <div className="steps">
-      {(["top", "up", "down", "bottom"] as const).map((ic, i) => (
-        <button
-          key={ic}
-          title={labels[i]}
-          aria-label={labels[i]}
-          className="secondary"
-          disabled={!r.rank || (i < 2 ? r.rank === 1 : r.rank === waiting.length)}
-          onClick={() => {
-            move(r, targets[i]);
-            d.setMenu(null);
-          }}
-        >
-          <Icon name={ic} />
-          {labels[i]}
-        </button>
-      ))}
+      {steps.map(({ icon, label, to }) => {
+        const defer = icon === "bottom" && r.kind === "down" && waiting.length > 0;
+        return (
+          <button
+            key={icon}
+            title={label}
+            className="secondary"
+            disabled={!defer && (!r.rank || to === r.rank || to < 1 || to > waiting.length)}
+            onClick={() => {
+              if (defer) void d.page.control("defer", r.id);
+              else move(r, to);
+            }}
+          >
+            <Icon name={icon} />
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -122,10 +128,12 @@ export function QueueMenu({ d }: { d: Desktop }) {
   if (!r || !menu) return null;
   return (
     <div id="pop" style={{ left: menu.x, top: menu.y }} onClick={() => setMenu(null)}>
-      <button onClick={() => d.setPanel(true)}>
-        <Icon name="info" />
-        {t("Свойства", "Details")}
-      </button>
+      {(r.rank > 0 || r.kind === "down") && (
+        <>
+          <Moves d={d} r={r} />
+          <hr />
+        </>
+      )}
       <button
         onClick={() => void d.act(r)}
         disabled={d.suspended && (!!r.rank || r.status === "Paused")}
@@ -140,24 +148,15 @@ export function QueueMenu({ d }: { d: Desktop }) {
         </button>
       )}
       {r.rank > 0 && (
-        <>
-          <button onClick={() => void page.control("pause", r.id)}>
-            <Icon name="pause" />
-            {t("Приостановить", "Pause")}
-          </button>
-        </>
+        <button onClick={() => void page.control("pause", r.id)}>
+          <Icon name="pause" />
+          {t("Приостановить", "Pause")}
+        </button>
       )}
-      <Moves d={d} r={r} />
       {r.status === "Paused" && (
         <button onClick={() => void page.control("enqueue", r.id)}>
           <Icon name="clock" />
           {t("Вернуть в очередь", "Return to queue")}
-        </button>
-      )}
-      {r.kind === "down" && (
-        <button onClick={() => void page.control("defer", r.id)}>
-          <Icon name="bottom" />
-          {t("Отложить в конец очереди", "Defer to end")}
         </button>
       )}
       <button onClick={() => void page.setItemSelected(r.id, !r.selected)}>
@@ -173,6 +172,11 @@ export function QueueMenu({ d }: { d: Desktop }) {
       <button onClick={() => d.confirmFiles("remove", [r])}>
         <Icon name="close" />
         {t("Удалить…", "Remove…")}
+      </button>
+      <hr />
+      <button onClick={() => d.setPanel(true)}>
+        <Icon name="info" />
+        {t("Свойства", "Details")}
       </button>
     </div>
   );
@@ -194,6 +198,17 @@ function Details({ r, d }: { r: Row; d: Desktop }) {
           </button>
         ))}
       </div>
+      {r.torrent &&
+        r.kind === "down" &&
+        (info.phase === "search" || info.phase === "meta") &&
+        info.connections === 0 && (
+          <small role="status">
+            {t(
+              "Нет подключений к пирам. Поиск продолжается. Если так и остаётся, проверьте доступность раздачи и сети.",
+              "No peer connections yet. Still searching. Check swarm availability and network access if this persists.",
+            )}
+          </small>
+        )}
       {tab === 0 ? (
         <dl>
           {r.torrent ? (
@@ -363,7 +378,7 @@ export function QueueTable({ d }: { d: Desktop }) {
               }}
               onDragStart={(e) => {
                 dragged.current = r.id;
-                e.dataTransfer.setData("text/plain", r.id);
+                e.dataTransfer.setData("application/x-voodoo-row", r.id);
                 e.dataTransfer.effectAllowed = "move";
               }}
               onDragOver={(e) => {

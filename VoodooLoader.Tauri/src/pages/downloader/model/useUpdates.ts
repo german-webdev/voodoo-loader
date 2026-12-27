@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isTauri } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import metadata from "../../../../package.json";
 import { checkReleases } from "./releases";
 
@@ -12,6 +12,12 @@ export function useUpdates(open: boolean) {
   const [beta, setBeta] = useState(() => localStorage.getItem(key) === "true");
   const [result, setResult] = useState<Result>();
   const [refresh, setRefresh] = useState(0);
+  type Progress = {
+    phase: "prepare" | "download" | "verify" | "save" | "install";
+    percent: number;
+  };
+  const [progress, setProgress] = useState<Progress>();
+  const [failure, setFailure] = useState<string>();
   const [background, setBackground] = useState(false);
   useEffect(() => {
     if (!isTauri()) return;
@@ -22,7 +28,7 @@ export function useUpdates(open: boolean) {
       clearInterval(timer);
     };
   }, []);
-  const enabled = open || background;
+  const enabled = !progress && (open || background);
   useEffect(() => {
     if (!enabled) return;
     let active = true;
@@ -47,17 +53,40 @@ export function useUpdates(open: boolean) {
     };
   }, [enabled, beta, refresh, open]);
   const current = result?.channel === beta ? result : undefined;
+  async function install() {
+    const offer = current?.offer;
+    if (!offer?.newer || progress || !offer.signed) return;
+    const channel = new Channel<Progress>();
+    let listening = true;
+    channel.onmessage = (message) => {
+      if (listening) setProgress(message);
+    };
+    setFailure(undefined);
+    setProgress({ phase: "prepare", percent: 0 });
+    try {
+      await invoke("install_update", { tag: offer.tag, beta, progress: channel });
+    } catch (error) {
+      listening = false;
+      setProgress(undefined);
+      setFailure(String(error));
+    }
+  }
   return {
+    install,
+    progress,
+    failure,
     version,
     beta,
     offer: current?.offer,
     error: current?.error,
     toggle: () => {
+      setFailure(undefined);
       localStorage.setItem(key, String(!beta));
       setBeta(!beta);
       setResult(undefined);
     },
     retry: () => {
+      setFailure(undefined);
       setResult(undefined);
       setRefresh((r) => r + 1);
     },

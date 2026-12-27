@@ -11,6 +11,7 @@ mod desktop;
 mod files;
 mod session;
 mod task_control;
+mod updater;
 mod worker;
 const QUEUE_SNAPSHOT_EVENT: &str = "queue://snapshot";
 
@@ -1213,9 +1214,11 @@ pub fn run() {
         })
         .on_window_event(desktop::window_event)
         .manage(store.clone())
+        .manage(updater::Updater::default())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             aria::inspect_torrent,
+            updater::install_update,
             desktop::preferences,
             desktop::disks,
             files::batch,
@@ -1252,11 +1255,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running tauri application");
     let mut handle = Some(worker::spawn(app.handle().clone(), store.clone()));
-    app.run(move |_, event| {
+    app.run(move |_app, event| {
         if matches!(event, tauri::RunEvent::Exit) {
             store.exit.store(true, std::sync::atomic::Ordering::Release);
             if let Some(h) = handle.take() {
-                let _ = h.join();
+                let _saved = h.join().unwrap_or(false);
+                #[cfg(any(windows, target_os = "linux"))]
+                updater::after_shutdown(_app, _saved);
             }
         }
     });

@@ -356,7 +356,7 @@ fn fail(x: &mut QueueItem, msg: String) {
     x.attempts += 1;
 }
 
-pub fn spawn(app: AppHandle, store: Arc<QueueStore>) -> thread::JoinHandle<()> {
+pub fn spawn(app: AppHandle, store: Arc<QueueStore>) -> thread::JoinHandle<bool> {
     let handle = thread::spawn(move || {
         let mut worker = Worker::default();
         let mut previous = Vec::new();
@@ -379,7 +379,9 @@ pub fn spawn(app: AppHandle, store: Arc<QueueStore>) -> thread::JoinHandle<()> {
         drop(worker);
         if let Err(e) = session::checkpoint(&store, &mut previous) {
             eprintln!("Queue save failed: {e}");
+            return false;
         }
+        true
     });
     // Shutdown joins this thread before the WebView runtime exits.
     handle

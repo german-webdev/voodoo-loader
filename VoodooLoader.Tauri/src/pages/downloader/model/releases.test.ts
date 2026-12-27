@@ -32,3 +32,14 @@ test("stable outranks same beta, packages must match platform", () => {
   expect(() => selectRelease([stable], "0.2.0", true, false)).toThrow();
   expect(() => selectRelease([{ ...beta, prerelease: false }], "0.2.0", false, true)).toThrow();
 });
+test("update needs an installer and a published signature", () => {
+  const items = [release("1.0.0")];
+  const canInstall = () => selectRelease(items, "0.3.0", false, true).signed;
+  expect(canInstall()).toBe(false);
+  items[0].assets.push({ name: "SHA256SUMS.txt", size: 123, state: "uploaded" });
+  expect(canInstall()).toBe(false);
+  items[0].assets.push({ name: "SHA256SUMS.txt.sig", size: 64, state: "uploaded" });
+  expect(canInstall()).toBe(true);
+  items[0].assets[0].name = "VoodooLoader-1.0.0-windows-x64-portable.zip";
+  expect(canInstall()).toBe(false);
+});

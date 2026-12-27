@@ -112,6 +112,9 @@ function withTauriMocks() {
   const tauriInternals = {
     invoke: async (cmd: string, args?: Record<string, unknown>) => {
       switch (cmd) {
+        case "control_task":
+          sessionStorage.setItem("queueCommand",JSON.stringify([args?.action,args?.id]));
+          return deepClone(state.snapshot);
         case "disks": return [["D:",137438953472,549755813888]];
         case "queue_snapshot":
           return deepClone(state.snapshot);
@@ -334,9 +337,15 @@ test.describe("A2 desktop", () => {
     await snapshot(page.locator(".a2"), "a2-compact.png", { settle: true });
   });
   test("row menu, add, language and settings", async ({ page }) => {
-    await page.getByTestId("queue-row-item-3").click({ button: "right" });
-    await snapshot(page.locator("#pop"), "a2-menu.png");
-    await page.keyboard.press("Escape");
+    await page.getByTestId("queue-row-item-1").click({ button: "right" });
+    const menu = page.locator("#pop");
+    await expect(menu.locator("button")).toHaveText([
+      "Выше", "В начало", "Ниже", "В конец", "Приостановить", "Отметить", "Удалить…", "Свойства",
+    ]);
+    await expect(menu.getByRole("button", {name: "В конец"})).toBeEnabled();
+    await snapshot(menu, "a2-menu.png");
+    await menu.getByRole("button", {name: "В конец"}).click();
+    expect(await page.evaluate(()=>sessionStorage.getItem("queueCommand"))).toBe(JSON.stringify(["defer","item-1"]));
     await page.getByRole("button", { name: "Добавить", exact: true }).click();
     await snapshot(page.getByRole("dialog"), "a2-add.png");
     await page.getByRole("button", { name: "Список" }).click();

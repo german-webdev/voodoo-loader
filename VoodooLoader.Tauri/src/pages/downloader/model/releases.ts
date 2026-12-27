@@ -41,9 +41,9 @@ export function selectRelease(list: Release[], current: string, beta: boolean, w
     const names = windows
       ? [prefix + "-setup.exe", prefix + "-portable.zip"]
       : [prefix + ".deb", prefix + "-portable.tar.gz"];
-    const name = names.find((file) =>
-      release.assets.some((a) => a.name === file && a.size > 0 && a.state === "uploaded"),
-    );
+    const uploaded = (file: string) =>
+      release.assets.some((a) => a.name === file && a.size > 0 && a.state === "uploaded");
+    const name = names.find(uploaded);
     if (!name) return [];
     return [
       {
@@ -51,7 +51,7 @@ export function selectRelease(list: Release[], current: string, beta: boolean, w
         name,
         beta: release.prerelease,
         tag: release.tag_name,
-        url: "https://github.com/" + repo + "/releases/download/" + release.tag_name + "/" + name,
+        signed: name === names[0] && uploaded("SHA256SUMS.txt") && uploaded("SHA256SUMS.txt.sig"),
       },
     ];
   });
