@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as React from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -11,7 +11,7 @@ import {
   applyPreset,
 } from "../../../features/settings/model/config";
 import { formatMb, parseSizeToMb, clampNonNegative } from "../../../shared/lib/numbers";
-import { joinWindowsPath } from "../../../shared/lib/paths";
+
 import { downloaderActions, type DownloaderState } from "./store/downloaderSlice";
 import type {
   ContextMenuState,
@@ -25,11 +25,28 @@ import type {
   SettingsState,
 } from "../../../entities/queue/model/types";
 
+export type TorrentInput = {
+  data: string;
+  name: string;
+  files: [string, number][];
+  selection: number[];
+};
+export async function inspectTorrent(file: File): Promise<TorrentInput> {
+  if (file.size > 9 * 1024 * 1024) throw new Error(".torrent > 9 MB");
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  const result = await invoke<Pick<TorrentInput, "files" | "name">>("inspect_torrent", { data });
+  return { ...result, data, selection: result.files.map((_, i) => i + 1) };
+}
 export type TaskAction = "start" | "pause" | "defer" | "move" | "enqueue" | "limit";
 export interface DownloaderPageController {
   control: (action: TaskAction, id: string, targetId?: string, limit?: number) => Promise<void>;
-  submitLinks: (list: string | null, start: boolean) => Promise<boolean>;
-  reveal: (path: string) => Promise<void>;
+  submitLinks: (list: string | null, start: boolean, torrent?: TorrentInput) => Promise<boolean>;
+  reveal: (path: string, file?: string) => Promise<void>;
   urlInput: string;
   destination: string;
   fileName: string;
@@ -92,7 +109,7 @@ export interface DownloaderPageController {
   removeSelected: (ids: string[]) => Promise<void>;
   retrySelected: (ids: string[]) => Promise<void>;
   reorderItemsByDrag: (draggedId: string, targetId: string) => Promise<void>;
-  openSelectedFile: () => Promise<void>;
+  openSelectedFile: (id: string) => Promise<void>;
   openSelectedFolder: () => Promise<void>;
   previewCurrentCommand: () => Promise<void>;
   pasteFromClipboard: () => Promise<void>;
@@ -266,6 +283,8 @@ export function useDownloaderPage(): DownloaderPageController {
       }
       if (!isMounted) return;
       try {
+        const folder = await invoke<string | null>("downloads_folder");
+        if (isMounted && folder) dispatch(downloaderActions.resolveDefaultFolder(folder));
         const initial = await invoke<QueueSnapshot>("queue_snapshot");
         if (isMounted) dispatch(downloaderActions.setSnapshot(initial));
       } catch (error) {
@@ -361,19 +380,24 @@ export function useDownloaderPage(): DownloaderPageController {
       const maxSimultaneousDownloads = clampNonNegative(settingsDraft.maxSimultaneousDownloads, 0);
       if (maxSimultaneousDownloads !== settings.maxSimultaneousDownloads) {
         const next = await invoke<QueueSnapshot>("control_task", {
-          action: "limit", id: "", targetId: null, limit: maxSimultaneousDownloads,
+          action: "limit",
+          id: "",
+          targetId: null,
+          limit: maxSimultaneousDownloads,
         });
         dispatch(downloaderActions.setSnapshot(next));
       }
-      dispatch(downloaderActions.setSettings({
-        ...settingsDraft,
-        connections: Math.max(1, clampNonNegative(settingsDraft.connections, 16)),
-        splits: Math.max(1, clampNonNegative(settingsDraft.splits, 16)),
-        maxConnectionsPerServer: clampNonNegative(settingsDraft.maxConnectionsPerServer, 0),
-        maxSimultaneousDownloads,
-        chunkSize: settingsDraft.chunkSize.trim() || "1M",
-        userAgent: settingsDraft.userAgent.trim() || "Mozilla/5.0",
-      }));
+      dispatch(
+        downloaderActions.setSettings({
+          ...settingsDraft,
+          connections: Math.max(1, clampNonNegative(settingsDraft.connections, 16)),
+          splits: Math.max(1, clampNonNegative(settingsDraft.splits, 16)),
+          maxConnectionsPerServer: clampNonNegative(settingsDraft.maxConnectionsPerServer, 0),
+          maxSimultaneousDownloads,
+          chunkSize: settingsDraft.chunkSize.trim() || "1M",
+          userAgent: settingsDraft.userAgent.trim() || "Mozilla/5.0",
+        }),
+      );
       dispatch(downloaderActions.setSettingsDraft(null));
     });
   }
@@ -459,7 +483,16 @@ export function useDownloaderPage(): DownloaderPageController {
       if (action === "limit") setSettings({ ...settings, maxSimultaneousDownloads: limit });
     });
   }
-  async function submitLinks(list: string | null, start: boolean) {
+  async function submitLinks(list: string | null, start: boolean, torrent?: TorrentInput) {
+    const { connections, splits, maxConnectionsPerServer, chunkSize, userAgent } = settings;
+    const options = {
+      connections,
+      splits,
+      maxConnectionsPerServer,
+      chunkSize,
+      userAgent,
+      selection: torrent?.selection ?? [],
+    };
     let ok = false;
     await runAction(async () => {
       const next =
@@ -467,11 +500,17 @@ export function useDownloaderPage(): DownloaderPageController {
           ? await invoke<QueueSnapshot>("add_queue_item", {
               url: urlInput.trim(),
               destination,
-              fileName: fileName.trim() || null,
+              fileName: torrent ? null : fileName.trim() || null,
+              options,
+              torrent: torrent?.data ?? null,
             })
-          : await invoke<QueueSnapshot>("add_queue_items_from_text", { text: list, destination });
+          : await invoke<QueueSnapshot>("add_queue_items_from_text", {
+              text: list,
+              destination,
+              options,
+            });
       dispatch(downloaderActions.setSnapshot(next));
-      if (list === null) {
+      if (list === null && !torrent) {
         setUrlInput("");
         setFileName("");
       }
@@ -571,6 +610,7 @@ export function useDownloaderPage(): DownloaderPageController {
     await runAction(async () => {
       const next = await invoke<QueueSnapshot>("retry_queue_item", { id });
       dispatch(downloaderActions.setSnapshot(next));
+      if (!next.isRunning && !next.isPaused) await startQueue();
     });
   }
 
@@ -646,18 +686,8 @@ export function useDownloaderPage(): DownloaderPageController {
     });
   }
 
-  async function openSelectedFile() {
-    const target = snapshot.items.find(
-      (item) => item.selected && item.status.toLowerCase() === "completed",
-    );
-    if (!target) {
-      dispatch(downloaderActions.setActionError("Select one completed item first."));
-      return;
-    }
-
-    await runAction(async () => {
-      await openPath(joinWindowsPath(target.destination, target.fileName));
-    });
+  async function openSelectedFile(id: string) {
+    await runAction(() => invoke<void>("open_result", { id }));
   }
 
   async function openSelectedFolder() {
@@ -735,7 +765,8 @@ export function useDownloaderPage(): DownloaderPageController {
   return {
     control,
     submitLinks,
-    reveal: (path) => runAction(() => revealItemInDir(path)),
+    reveal: (path, file) =>
+      runAction(() => (file ? revealItemInDir(file) : invoke<void>("open_folder", { path }))),
     urlInput,
     destination,
     fileName,

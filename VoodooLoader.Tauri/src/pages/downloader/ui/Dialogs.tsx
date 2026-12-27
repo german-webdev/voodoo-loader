@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Desktop, Popup } from "../model/useDesktop";
-import { applyPreset, clampNonNegative } from "../model/useDownloaderPage";
+import {
+  inspectTorrent,
+  type TorrentInput,
+  applyPreset,
+  clampNonNegative,
+} from "../model/useDownloaderPage";
 import { SettingsDialog } from "../../../widgets/settings-dialog/ui/SettingsDialog";
 import { Icon } from "./Icon";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -9,11 +14,15 @@ function AddForm({ d }: { d: Desktop }) {
   const { t, page, tab } = d;
   const [list, setList] = useState(""),
     [busy, setBusy] = useState(false);
-  const valid = !!(tab === 1 ? list : page.urlInput).trim() && !!page.destination.trim();
+  const [torrent, setTorrent] = useState<TorrentInput>();
+  const [error, setError] = useState("");
+  const valid =
+    (tab === 2 ? !!torrent?.selection.length : !!(tab === 1 ? list : page.urlInput).trim()) &&
+    !!page.destination.trim();
   async function submit(start: boolean) {
     if (!valid || busy) return;
     setBusy(true);
-    if (await page.submitLinks(tab === 1 ? list : null, start)) {
+    if (await page.submitLinks(tab === 1 ? list : null, start, tab === 2 ? torrent : undefined)) {
       d.reset();
       d.show(null);
     }
@@ -75,61 +84,123 @@ function AddForm({ d }: { d: Desktop }) {
           </label>
         </>
       )}
-      {tab === 2 ? (
-        <p>
-          {t(
-            "Выбор файлов .torrent станет доступен после подключения движка загрузок. Сейчас можно добавить magnet-ссылку в тестовую очередь.",
-            "Torrent file selection requires the download engine. Use the link tab to simulate a magnet download.",
-          )}
-        </p>
-      ) : (
+      {tab === 2 && (
         <>
           <label>
-            {t("Сохранить в", "Save to")}
-            <div className="inline">
-              <input
-                value={page.destination}
-                onChange={(e) => page.setDestination(e.target.value)}
-              />
-              <button
-                className="secondary"
-                title={t("Выбрать папку", "Browse")}
-                onClick={page.browseDestinationFolder}
-              >
-                <Icon name="folder" />
-              </button>
-            </div>
+            {t("Файл .torrent", "Torrent file")}
+            <input
+              type="file"
+              accept=".torrent,application/x-bittorrent"
+              disabled={busy}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                setTorrent(undefined);
+                setError("");
+                if (!file) return;
+                setBusy(true);
+                try {
+                  setTorrent(await inspectTorrent(file));
+                } catch (err) {
+                  setError(String(err));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
           </label>
-          <small>
-            {t(
-              "Симуляция. Файл не будет записан на диск.",
-              "Simulation only. No file will be saved.",
-            )}
-          </small>
-          <div className="bottom">
-            <button
-              disabled={busy || !valid}
-              className="secondary"
-              onClick={() => void submit(false)}
-            >
-              <Icon name="clock" />
-              {t("В очередь", "Add to queue")}
-            </button>
-            <button
-              disabled={busy || !valid || d.suspended}
-              className="primary"
-              onClick={() => void submit(true)}
-            >
-              <Icon name="down" />
-              {d.suspended
-                ? t("Очередь на паузе", "Queue paused")
-                : !page.snapshot.isRunning && d.waiting.length
-                  ? t("Добавить и запустить очередь", "Add and start queue")
-                  : t("Скачать", "Download")}
-            </button>
-          </div>
+          {error && <span className="error">{error}</span>}
+          {torrent && (
+            <>
+              <div className="inline">
+                <strong style={{ overflowWrap: "anywhere" }}>{torrent.name}</strong>
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    setTorrent({
+                      ...torrent,
+                      selection:
+                        torrent.selection.length === torrent.files.length
+                          ? []
+                          : torrent.files.map((_, i) => i + 1),
+                    })
+                  }
+                >
+                  {torrent.selection.length === torrent.files.length
+                    ? t("Снять все", "Clear all")
+                    : t("Выбрать все", "Select all")}
+                </button>
+              </div>
+              <div style={{ maxHeight: "20vh", overflowY: "auto" }}>
+                {torrent.files.map(([name, size], i) => (
+                  <label
+                    key={i}
+                    style={{
+                      display: "flex",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      overflowWrap: "anywhere",
+                    }}
+                  >
+                    <input
+                      style={{ width: 16, flexShrink: 0 }}
+                      type="checkbox"
+                      checked={torrent.selection.includes(i + 1)}
+                      onChange={(e) =>
+                        setTorrent({
+                          ...torrent,
+                          selection: e.target.checked
+                            ? [...torrent.selection, i + 1]
+                            : torrent.selection.filter((n) => n !== i + 1),
+                        })
+                      }
+                    />
+                    {name} · {(size / 1048576).toFixed(2)} MB
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
+      <label>
+        {t("Сохранить в", "Save to")}
+        <div className="inline">
+          <input value={page.destination} onChange={(e) => page.setDestination(e.target.value)} />
+          <button
+            className="secondary"
+            title={t("Выбрать папку", "Browse")}
+            onClick={page.browseDestinationFolder}
+          >
+            <Icon name="folder" />
+          </button>
+        </div>
+      </label>
+      {(tab === 2 || /magnet:|\.torrent/i.test(tab === 1 ? list : page.urlInput)) && (
+        <small>
+          {t(
+            "BitTorrent: во время загрузки вы также раздаёте данные. После завершения раздача остановится.",
+            "BitTorrent shares data while downloading. Seeding stops on completion.",
+          )}
+        </small>
+      )}
+      <div className="bottom">
+        <button disabled={busy || !valid} className="secondary" onClick={() => void submit(false)}>
+          <Icon name="clock" />
+          {t("В очередь", "Add to queue")}
+        </button>
+        <button
+          disabled={busy || !valid || d.suspended}
+          className="primary"
+          onClick={() => void submit(true)}
+        >
+          <Icon name="down" />
+          {d.suspended
+            ? t("Очередь на паузе", "Queue paused")
+            : !page.snapshot.isRunning && d.waiting.length
+              ? t("Добавить и запустить очередь", "Add and start queue")
+              : t("Скачать", "Download")}
+        </button>
+      </div>
     </>
   );
 }
@@ -289,10 +360,7 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
       );
     case "about":
       return (
-        <p>
-          Voodoo Loader {d.updates.version} ·{" "}
-          {t("Тестовая очередь без сетевой передачи", "Simulated queue without network transfers")}
-        </p>
+        <p>Voodoo Loader {d.updates.version} · aria2c · HTTP(S) / FTP / BitTorrent v1 / magnet</p>
       );
     case "preview":
       return <code>{page.previewCommand}</code>;
@@ -370,8 +438,11 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
           <button disabled={!checked.length} onClick={() => show("remove")}>
             {t("Убрать отмеченные", "Remove checked")}
           </button>
-          <button disabled>
-            {t("Открыть файл (недоступно в симуляции)", "Open file (unavailable in simulation)")}
+          <button
+            disabled={checked.length !== 1 || !d.rows.some((row) => row.selected && row.path)}
+            onClick={() => void page.openSelectedFile(checked[0])}
+          >
+            {t("Открыть файл", "Open file")}
           </button>
           <button onClick={page.retryFailed}>{t("Повторить ошибки", "Retry failed")}</button>
           <button onClick={page.removeFailed}>{t("Убрать ошибки", "Remove failed")}</button>

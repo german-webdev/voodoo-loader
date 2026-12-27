@@ -1,9 +1,9 @@
-import type { AuthMode, SettingsState } from "../../../entities/queue/model/types";
+import type { SettingsState } from "../../../entities/queue/model/types";
 import { Button } from "../../../shared/ui/button/Button";
-import { Checkbox } from "../../../shared/ui/checkbox/Checkbox";
+
 import { Input } from "../../../shared/ui/input/Input";
 import { Select } from "../../../shared/ui/select/Select";
-import { Textarea } from "../../../shared/ui/textarea/Textarea";
+
 import { Title } from "../../../shared/ui/title/Title";
 import styles from "./SettingsDialog.module.css";
 
@@ -22,7 +22,6 @@ export function SettingsDialog({
   onClose,
   onApply,
   onUpdateDraft,
-  onBrowseCustomAria2Path,
   onApplyPreset,
   onClampNonNegative,
 }: SettingsDialogProps) {
@@ -63,7 +62,7 @@ export function SettingsDialog({
               </div>
 
               <div className={styles.field}>
-                <label>Connections (-x)</label>
+                <label>Connections per server (max 16)</label>
                 <Input
                   type="number"
                   min={1}
@@ -106,18 +105,8 @@ export function SettingsDialog({
             </div>
 
             <div className={styles.field}>
-              <label className={styles.toggleRow}>
-                <Checkbox
-                  checked={dialogSettings.continueDownload}
-                  onChange={(event) =>
-                    onUpdateDraft({ continueDownload: event.currentTarget.checked })
-                  }
-                />
-                Enable continue/resume (-c)
-              </label>
               <small className={styles.fieldNote}>
-                If enabled, aria2 continues partial downloads instead of restarting from zero when
-                possible.
+                Partial downloads resume automatically using their .aria2 control files.
               </small>
             </div>
 
@@ -154,104 +143,9 @@ export function SettingsDialog({
           </fieldset>
 
           <fieldset className={styles.settingsGroup}>
-            <legend>aria2 provisioning</legend>
+            <legend>Network</legend>
             <div className={styles.field}>
-              <label className={styles.toggleRow}>
-                <Checkbox
-                  checked={dialogSettings.autoProvisionAria2}
-                  onChange={(event) =>
-                    onUpdateDraft({ autoProvisionAria2: event.currentTarget.checked })
-                  }
-                />
-                Auto-download aria2 if missing
-              </label>
-            </div>
-            <div className={styles.field}>
-              <label>Custom aria2 path</label>
-              <div className={styles.inlineField}>
-                <Input
-                  type="text"
-                  className={styles.controlInput}
-                  placeholder="Optional custom path to aria2c.exe"
-                  value={dialogSettings.customAria2Path}
-                  onChange={(event) =>
-                    onUpdateDraft({ customAria2Path: event.currentTarget.value })
-                  }
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => void onBrowseCustomAria2Path()}
-                >
-                  Browse
-                </Button>
-              </div>
-            </div>
-          </fieldset>
-
-          <fieldset className={styles.settingsGroup}>
-            <legend>Authentication</legend>
-            <div className={styles.field}>
-              <label>Auth mode</label>
-              <Select
-                className={styles.controlInput}
-                value={dialogSettings.authMode}
-                onChange={(event) =>
-                  onUpdateDraft({ authMode: event.currentTarget.value as AuthMode })
-                }
-              >
-                <option value="none">No auth</option>
-                <option value="token">Token + headers</option>
-                <option value="basic">Login/password</option>
-              </Select>
-            </div>
-
-            {dialogSettings.authMode === "token" ? (
-              <div className={styles.field}>
-                <label>Token</label>
-                <Input
-                  type="password"
-                  className={styles.controlInput}
-                  value={dialogSettings.token}
-                  onChange={(event) => onUpdateDraft({ token: event.currentTarget.value })}
-                />
-              </div>
-            ) : null}
-
-            {dialogSettings.authMode === "basic" ? (
-              <div className={styles.twoCol}>
-                <div className={styles.field}>
-                  <label>Username</label>
-                  <Input
-                    type="text"
-                    className={styles.controlInput}
-                    value={dialogSettings.username}
-                    onChange={(event) => onUpdateDraft({ username: event.currentTarget.value })}
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label>Password</label>
-                  <Input
-                    type="password"
-                    className={styles.controlInput}
-                    value={dialogSettings.password}
-                    onChange={(event) => onUpdateDraft({ password: event.currentTarget.value })}
-                  />
-                </div>
-              </div>
-            ) : null}
-
-            <div className={styles.field}>
-              <label>Headers</label>
-              <Textarea
-                className={styles.controlInput}
-                value={dialogSettings.extraHeaders}
-                onChange={(event) => onUpdateDraft({ extraHeaders: event.currentTarget.value })}
-              />
-            </div>
-
-            <div className={styles.field}>
-              <label>Max connections per server (0 = unlimited)</label>
+              <label>Max connections per server (1–16, 0 = preset)</label>
               <Input
                 type="number"
                 min={0}

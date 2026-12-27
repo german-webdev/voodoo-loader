@@ -4,11 +4,11 @@ Voodoo Loader is a cross-platform desktop download manager built with Tauri v2, 
 
 ## What It Does
 
-- Simulates a download queue. The current preview does not transfer files via aria2.
+- Downloads HTTP(S), FTP, BitTorrent v1 .torrent files (with file selection) and btih magnets using a private local aria2c process. BitTorrent shares data while downloading; seeding ends on completion. Queue state is in memory only.
 - Supports queue controls: start, pause, stop, retry, remove, priority.
 - Supports drag-and-drop reorder for queue rows.
 - Shows progress, speed, ETA, and logs in one desktop UI.
-- Provides settings for authentication and aria2 behavior.
+- Configures parallelism, split size and User-Agent for new downloads.
 
 ## Tech Stack
 
@@ -31,6 +31,7 @@ Prerequisites:
 - Node.js 22+
 - Rust toolchain
 - Tauri prerequisites for your OS
+- For debug builds, set `VOODOO_ARIA2C` to the absolute path of a trusted aria2c 1.37.0 executable (Linux also checks `/usr/bin/aria2c`). Release packages include the engine. Run `node scripts/test-engine.cjs` from the app directory with the variable set to test real loopback transfers.
 
 Commands:
 

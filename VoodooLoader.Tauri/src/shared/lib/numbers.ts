@@ -12,6 +12,7 @@ export function parseSizeToMb(size: string): number {
   if (normalized.includes("mb")) return value;
   if (normalized.includes("kb")) return value / 1024;
 
+  if (normalized.includes(" b")) return value / 1048576;
   return 0;
 }
 

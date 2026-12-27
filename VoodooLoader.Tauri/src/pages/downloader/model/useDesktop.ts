@@ -133,7 +133,7 @@ export function useDesktop() {
       case "error":
         return page.retryItem(r.id);
       case "done":
-        return page.reveal(r.destination);
+        return page.reveal(r.destination,r.path);
       default:
         if (suspended) return page.startQueue();
         return start(r);

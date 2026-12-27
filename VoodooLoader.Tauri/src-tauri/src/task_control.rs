@@ -85,18 +85,11 @@ pub(super) fn control_task(
     target_id: Option<String>,
     limit: u32,
 ) -> Result<QueueSnapshot, String> {
-    let (snapshot, spawn) = {
+    let snapshot = {
         let mut queue = state.runtime.lock().map_err(|_| "Queue unavailable")?;
         apply(&mut queue, action, &id, target_id.as_deref(), limit)?;
-        let spawn = queue.is_running && !queue.ticker_active;
-        if spawn {
-            queue.ticker_active = true;
-        }
-        (snapshot_from_runtime(&queue), spawn)
+        snapshot_from_runtime(&queue)
     };
-    if spawn {
-        spawn_queue_worker(app.clone(), state.inner().clone());
-    }
     let _ = emit_snapshot(&app, &snapshot);
     Ok(snapshot)
 }
@@ -113,14 +106,7 @@ mod tests {
                 progress: 24.,
                 selected: false,
                 attempts: 0,
-                created_order: 0,
-                file_name: String::new(),
-                url: String::new(),
-                destination: String::new(),
-                eta: String::new(),
-                speed: String::new(),
-                total_size: String::new(),
-                priority: String::new(),
+                ..Default::default()
             });
         }
         q
@@ -131,7 +117,8 @@ mod tests {
         apply(&mut q, TaskAction::Move, "c", Some("b"), 1).unwrap();
         apply(&mut q, TaskAction::Pause, "a", None, 1).unwrap();
         q.max_simultaneous_downloads = 1;
-        run_queue_tick(&mut q);
+        q.is_running = true;
+        worker::schedule(&mut q);
         assert_eq!(q.items[0].progress, 24.);
         assert_eq!(q.items[0].status, "Paused");
         assert_eq!(q.items[1].id, "c");
