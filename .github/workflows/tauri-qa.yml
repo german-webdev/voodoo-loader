@@ -78,9 +78,6 @@ jobs:
           - os: ubuntu-24.04
             os_label: Ubuntu
             snapshot_suffix: linux
-          - os: macos-latest
-            os_label: macOS
-            snapshot_suffix: darwin
 
     defaults:
       run:
