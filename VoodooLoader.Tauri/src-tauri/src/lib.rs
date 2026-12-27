@@ -8,8 +8,11 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 mod aria;
 mod desktop;
+mod dht;
 mod files;
 mod session;
+#[cfg(windows)]
+mod setup;
 mod task_control;
 mod updater;
 mod worker;
@@ -1201,6 +1204,13 @@ fn build_preview_command(input: PreviewCommandInput) -> Result<String, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let store = Arc::<QueueStore>::default();
+    #[cfg(windows)]
+    let setup = setup::Shutdown::register();
+    #[cfg(windows)]
+    if setup.as_ref().is_some_and(setup::Shutdown::requested) {
+        // A second launch during file replacement must not open the queue.
+        return;
+    }
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -1254,14 +1264,24 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application");
+    #[cfg(windows)]
+    if let Some(signal) = setup {
+        app.manage(signal);
+    }
     let mut handle = Some(worker::spawn(app.handle().clone(), store.clone()));
     app.run(move |_app, event| {
         if matches!(event, tauri::RunEvent::Exit) {
             store.exit.store(true, std::sync::atomic::Ordering::Release);
             if let Some(h) = handle.take() {
-                let _saved = h.join().unwrap_or(false);
+                let _ready = h.join().unwrap_or(false);
+                #[cfg(windows)]
+                if _ready {
+                    if let Some(signal) = _app.try_state::<setup::Shutdown>() {
+                        signal.confirm();
+                    }
+                }
                 #[cfg(any(windows, target_os = "linux"))]
-                updater::after_shutdown(_app, _saved);
+                updater::after_shutdown(_app, _ready);
             }
         }
     });

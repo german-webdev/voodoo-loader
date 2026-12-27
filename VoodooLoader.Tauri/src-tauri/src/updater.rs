@@ -23,6 +23,41 @@ struct Package {
     checksum: String,
 }
 
+#[cfg(windows)]
+pub fn check_setup(app: &AppHandle, store: &QueueStore, save_failed: &mut bool) -> bool {
+    let Some(signal) = app.try_state::<setup::Shutdown>() else {
+        return false;
+    };
+    if !signal.requested() {
+        *save_failed = false;
+        return false;
+    }
+    // Serialize manual and in-app updates. Don't close on a failed pre-save.
+    let updater = app.state::<Updater>();
+    if *save_failed || updater.busy.swap(true, Ordering::AcqRel) {
+        return false;
+    }
+    let result = {
+        let _gate = store.gate.lock().unwrap();
+        session::checkpoint(store, &mut Vec::new())
+    };
+    if let Err(e) = result {
+        *save_failed = true;
+        updater.busy.store(false, Ordering::Release);
+        let _ = app.emit(
+            "desktop-error",
+            format!("Не удалось сохранить очередь: {e}"),
+        );
+        return false;
+    }
+    if !signal.requested() {
+        updater.busy.store(false, Ordering::Release);
+        return false;
+    }
+    app.exit(0);
+    true
+}
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
@@ -260,12 +295,12 @@ pub fn after_shutdown(app: &AppHandle, queue_saved: bool) {
 }
 
 #[cfg(windows)]
-pub fn after_shutdown(app: &AppHandle, queue_saved: bool) {
+pub fn after_shutdown(app: &AppHandle, ready: bool) {
     let Some(package) = app.state::<Updater>().pending.lock().unwrap().take() else {
         return;
     };
-    // Run after the worker joined: NSIS can now replace both executables.
-    if queue_saved && package.validate().is_ok() {
+    // NSIS still needs to wait for this application's own image to be released.
+    if ready && package.validate().is_ok() {
         let path = package.path();
         if std::process::Command::new(&path)
             .current_dir(package.dir.path())
@@ -279,7 +314,7 @@ pub fn after_shutdown(app: &AppHandle, queue_saved: bool) {
         }
     }
     rfd::MessageDialog::new().set_title("Voodoo Loader")
-        .set_description("Обновление отменено: не удалось сохранить очередь или запустить установщик. / Update cancelled: queue save or installer launch failed.")
+        .set_description("Обновление отменено. Проверьте сохранение очереди, остановку aria2c и установщик. / Update cancelled. Check queue save, aria2c shutdown and installer.")
         .set_level(rfd::MessageLevel::Error).show();
 }
 

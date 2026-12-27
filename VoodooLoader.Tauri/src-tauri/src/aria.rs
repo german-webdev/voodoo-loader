@@ -8,6 +8,9 @@ use std::time::Duration;
 
 pub struct Aria {
     child: Child,
+    bootstrap: Option<super::dht::Bootstrap>,
+    #[cfg(windows)]
+    shutting_down: bool,
     client: Client,
     endpoint: String,
     token: String,
@@ -38,7 +41,16 @@ pub fn binary() -> Result<PathBuf, String> {
 }
 
 impl Aria {
+    #[cfg(test)]
     pub fn spawn(bin: &Path, offline: bool) -> Result<Self, String> {
+        Self::start(bin, offline, None)
+    }
+
+    pub fn online(bin: &Path, data: Option<&Path>) -> Result<Self, String> {
+        Self::start(bin, false, data)
+    }
+
+    fn start(bin: &Path, offline: bool, data: Option<&Path>) -> Result<Self, String> {
         let client = Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
@@ -86,6 +98,7 @@ impl Aria {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        let bootstrap = data.map(|dir| super::dht::Bootstrap::new(dir.join("dht-v3.dat")));
         if offline {
             cmd.args([
                 "--enable-dht=false",
@@ -94,11 +107,12 @@ impl Aria {
                 "--enable-peer-exchange=false",
             ]);
         } else {
-            // A clean install has neither a DHT table nor a default bootstrap host.
-            // aria2 itself respects the private flag. Do not inject third-party trackers.
+            if let Some(cache) = &bootstrap {
+                cmd.arg(format!("--dht-file-path={}", cache.path.display()));
+            }
             cmd.args([
                 "--enable-dht=true",
-                "--dht-entry-point=router.bittorrent.com:6881",
+                "--dht-entry-point=dht.transmissionbt.com:6881",
                 "--enable-peer-exchange=true",
             ]);
         }
@@ -110,6 +124,9 @@ impl Aria {
         let child = cmd.spawn().map_err(|e| format!("aria2c: {e}"))?;
         let mut rpc = Self {
             child,
+            bootstrap,
+            #[cfg(windows)]
+            shutting_down: false,
             client,
             endpoint: format!("http://127.0.0.1:{port}/jsonrpc"),
             token: format!("token:{secret}"),
@@ -152,10 +169,41 @@ impl Aria {
     pub fn healthy(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
     }
+
+    #[cfg(windows)]
+    pub fn shutdown(mut self) -> bool {
+        self.shutting_down = true;
+        if let Ok(Some(status)) = self.child.try_wait() {
+            return status.success();
+        }
+        // Only our authenticated RPC endpoint and our Child handle. On timeout
+        // veto the update and leave --stop-with-process as the final fallback.
+        let accepted = self.call("shutdown", vec![]).is_ok_and(|v| v == "OK");
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => {
+                    // aria2 reports transfer results (e.g. 7 for incomplete
+                    // downloads), not whether the RPC shutdown succeeded.
+                    #[cfg(test)]
+                    eprintln!("aria2 shutdown: accepted={accepted}, {status}");
+                    return accepted && matches!(status.code(), Some(0..=32));
+                }
+                Ok(None) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                _ => return false,
+            }
+        }
+    }
 }
 
 impl Drop for Aria {
     fn drop(&mut self) {
+        #[cfg(windows)]
+        if self.shutting_down {
+            return;
+        }
         if self.healthy() {
             if self.call("forceShutdown", vec![]).is_ok() {
                 for _ in 0..100 {
@@ -314,6 +362,20 @@ pub fn parse(data: &str) -> Result<TorrentDetails, String> {
 }
 
 impl Aria {
+    pub fn ready_for(&mut self, item: &super::QueueItem) -> bool {
+        let Some(bootstrap) = self.bootstrap.as_mut() else {
+            return true;
+        };
+        let url = item.url.split(['?', '#']).next().unwrap_or_default();
+        if item.options.torrent.is_none()
+            && !url.eq_ignore_ascii_case("magnet:")
+            && !url.to_ascii_lowercase().ends_with(".torrent")
+        {
+            return true;
+        }
+        bootstrap.ready()
+    }
+
     pub fn add(&self, item: &mut super::QueueItem) -> Result<String, String> {
         let dir = super::files::stage(item)?;
         let o = &item.options;

@@ -37,3 +37,6 @@ tempfile = "3"
 url = "2"
 serde_bencode = "0.2"
 serde_bytes = "0.11"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_Threading"] }
