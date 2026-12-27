@@ -12,7 +12,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   continueDownload: true,
   userAgent: "Mozilla/5.0",
   maxConnectionsPerServer: 0,
-  maxSimultaneousDownloads: 0,
+  maxSimultaneousDownloads: 2,
   autoProvisionAria2: true,
   customAria2Path: "",
   authMode: "none",
@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   username: "",
   password: "",
   extraHeaders: "",
-  language: "en",
+  language: "ru",
 };
 
 export const PRESET_MAP: Record<

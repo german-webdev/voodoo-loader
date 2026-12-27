@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type * as React from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -25,7 +25,11 @@ import type {
   SettingsState,
 } from "../../../entities/queue/model/types";
 
+export type TaskAction = "start" | "pause" | "defer" | "move" | "enqueue" | "limit";
 export interface DownloaderPageController {
+  control: (action: TaskAction, id: string, targetId?: string, limit?: number) => Promise<void>;
+  submitLinks: (list: string | null, start: boolean) => Promise<boolean>;
+  reveal: (path: string) => Promise<void>;
   urlInput: string;
   destination: string;
   fileName: string;
@@ -106,6 +110,7 @@ function resolveStateAction<T>(valueOrUpdater: React.SetStateAction<T>, current:
 
 export function useDownloaderPage(): DownloaderPageController {
   const dispatch = useDispatch();
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const state = useSelector((rootState: { downloader: DownloaderState }) => rootState.downloader);
 
   const {
@@ -200,10 +205,13 @@ export function useDownloaderPage(): DownloaderPageController {
       }
     } catch {
       // Ignore malformed storage.
+    } finally {
+      setSettingsLoaded(true);
     }
   }, [dispatch]);
 
   useEffect(() => {
+    if (!settingsLoaded) return;
     const persisted: PersistedUiSettings = {
       destination,
       showLogs,
@@ -228,7 +236,15 @@ export function useDownloaderPage(): DownloaderPageController {
     };
 
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(persisted));
-  }, [destination, showLogs, showProgressDetails, queuePanelHeight, logsPanelHeight, settings]);
+  }, [
+    settingsLoaded,
+    destination,
+    showLogs,
+    showProgressDetails,
+    queuePanelHeight,
+    logsPanelHeight,
+    settings,
+  ]);
 
   useEffect(() => {
     let isMounted = true;
@@ -236,21 +252,25 @@ export function useDownloaderPage(): DownloaderPageController {
 
     async function bootstrap() {
       try {
+        unlisten = await listen<QueueSnapshot>("queue://snapshot", (event) => {
+          if (isMounted) dispatch(downloaderActions.setSnapshot(event.payload));
+        });
+        if (!isMounted) {
+          unlisten();
+          return;
+        }
+      } catch (error) {
+        if (isMounted) {
+          dispatch(downloaderActions.setActionError(`Event bridge unavailable: ${String(error)}`));
+        }
+      }
+      if (!isMounted) return;
+      try {
         const initial = await invoke<QueueSnapshot>("queue_snapshot");
         if (isMounted) dispatch(downloaderActions.setSnapshot(initial));
       } catch (error) {
         if (isMounted)
           dispatch(downloaderActions.setActionError(`Backend unavailable: ${String(error)}`));
-      }
-
-      try {
-        unlisten = await listen<QueueSnapshot>("queue://snapshot", (event) => {
-          if (isMounted) dispatch(downloaderActions.setSnapshot(event.payload));
-        });
-      } catch (error) {
-        if (isMounted) {
-          dispatch(downloaderActions.setActionError(`Event bridge unavailable: ${String(error)}`));
-        }
       }
     }
 
@@ -414,6 +434,44 @@ export function useDownloaderPage(): DownloaderPageController {
     );
   }
 
+  async function control(
+    action: TaskAction,
+    id: string,
+    targetId?: string,
+    limit = settings.maxSimultaneousDownloads,
+  ) {
+    await runAction(async () => {
+      const result = await invoke<QueueSnapshot>("control_task", {
+        id,
+        action,
+        targetId: targetId ?? null,
+        limit,
+      });
+      dispatch(downloaderActions.setSnapshot(result));
+      if (action === "limit") setSettings({ ...settings, maxSimultaneousDownloads: limit });
+    });
+  }
+  async function submitLinks(list: string | null, start: boolean) {
+    let ok = false;
+    await runAction(async () => {
+      const next =
+        list === null
+          ? await invoke<QueueSnapshot>("add_queue_item", {
+              url: urlInput.trim(),
+              destination,
+              fileName: fileName.trim() || null,
+            })
+          : await invoke<QueueSnapshot>("add_queue_items_from_text", { text: list, destination });
+      dispatch(downloaderActions.setSnapshot(next));
+      if (list === null) {
+        setUrlInput("");
+        setFileName("");
+      }
+      ok = true;
+      if (start && !next.isRunning) await startQueue();
+    });
+    return ok;
+  }
   async function addToQueue() {
     if (!urlInput.trim()) {
       dispatch(downloaderActions.setActionError("URL is required."));
@@ -667,6 +725,9 @@ export function useDownloaderPage(): DownloaderPageController {
   }
 
   return {
+    control,
+    submitLinks,
+    reveal: (path) => runAction(() => revealItemInDir(path)),
     urlInput,
     destination,
     fileName,

@@ -1,12 +1,14 @@
 import { expect, test } from "@playwright/test";
 
-test("renders Voodoo Loader shell", async ({ page }) => {
+test("opens A2, add dialog and language switch", async ({ page }) => {
   await page.goto("/");
-  await page.waitForSelector('input[placeholder="Paste direct URL here"]', {
-    state: "visible",
-    timeout: 15_000,
-  });
-  await expect(page.getByRole("button", { name: /add to queue/i })).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByRole("heading", { name: "Все загрузки" })).toBeVisible();
+  await page.getByRole("button", { name: "Добавить", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByPlaceholder("https://")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "RU", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Downloads", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Downloads", exact: true })).toBeVisible();
 });

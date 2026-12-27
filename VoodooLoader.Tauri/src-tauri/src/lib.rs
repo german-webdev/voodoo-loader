@@ -5,6 +5,7 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, State};
 
+mod task_control;
 const QUEUE_SNAPSHOT_EVENT: &str = "queue://snapshot";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,6 +37,7 @@ struct LogEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct QueueSnapshot {
+    revision: u64,
     is_running: bool,
     items: Vec<QueueItem>,
     logs: Vec<LogEntry>,
@@ -150,7 +152,11 @@ fn push_log(runtime: &mut QueueRuntime, level: &str, message: String) {
 }
 
 fn snapshot_from_runtime(runtime: &QueueRuntime) -> QueueSnapshot {
+    // Called with the queue lock held. IPC replies and events can arrive out of order.
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
     QueueSnapshot {
+        revision: NEXT.fetch_add(1, Ordering::Relaxed),
         is_running: runtime.is_running,
         items: runtime.items.clone(),
         logs: runtime.logs.clone(),
@@ -984,11 +990,10 @@ fn start_queue(
             .map_err(|_| "queue runtime lock failed".to_string())?;
         snapshot_from_runtime(&runtime)
     };
-    emit_snapshot(&app, &snapshot)?;
-
     if should_spawn {
-        spawn_queue_worker(app, state.inner().clone());
+        spawn_queue_worker(app.clone(), state.inner().clone());
     }
+    let _ = emit_snapshot(&app, &snapshot);
 
     Ok(snapshot)
 }
@@ -1198,6 +1203,7 @@ pub fn run() {
         .manage(store)
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            task_control::control_task,
             queue_snapshot,
             add_queue_item,
             add_queue_items_from_text,

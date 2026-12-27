@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voodoo Loader · Макеты</title>
+<link rel="stylesheet" href="voodoo.css">
+<script defer src="prototype.js"></script>
+<link rel="stylesheet" href="ritual.css">
+</head>
+<body>
+<header>
+ <a class="brand" href="marks.html" title="Voodoo Loader · 01 / 02 / 03"><img alt=""><img alt="Voodoo Loader"></a>
+ <div class="spacer"></div>
+ <label class="search"><i data-icon="search"></i><input id="query" type="search" autocomplete="off"><kbd>Ctrl K</kbd></label>
+ <button data-go="updates" class="notified" data-icon="bell"></button>
+ <button data-go="settings" data-icon="gear"></button>
+ <div class="caption" aria-hidden="true"> <i data-icon="min"></i><i data-icon="max"></i><i data-icon="close"></i></div>
+</header>
+<div id="workspace">
+ <aside id="rail"></aside>
+ <main>
+  <div class="toolbar"></div>
+  <div id="tabs"></div>
+  <div id="content">
+   <section id="queue"><div id="columns" class="grid"></div><div id="list"></div></section>
+   <section id="inspector"></section>
+  </div>
+ </main>
+</div>
+<footer></footer>
+<div id="pop" hidden></div><output id="message" aria-live="polite"></output>
+<dialog aria-labelledby="modalName"></dialog>
+<script>document.body.className = new URLSearchParams(location.search).get("layout")==="B"?"B":"A"</script>
+</body></html>

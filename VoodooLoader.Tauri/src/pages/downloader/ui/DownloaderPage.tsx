@@ -1,228 +1,208 @@
-import { AboutDialog } from "../../../widgets/about-dialog/ui/AboutDialog";
-import { AddToQueueSection } from "../../../widgets/add-to-queue/ui/AddToQueueSection";
-import { CommandPreviewSection } from "../../../widgets/command-preview/ui/CommandPreviewSection";
-import { DownloaderHeader } from "../../../widgets/downloader-header/ui/DownloaderHeader";
-import { DestinationSection } from "../../../widgets/destination-section/ui/DestinationSection";
-import { LogsPanel } from "../../../widgets/logs-panel/ui/LogsPanel";
-import { ProgressSection } from "../../../widgets/progress-section/ui/ProgressSection";
-import { QueueActionsSection } from "../../../widgets/queue-actions/ui/QueueActionsSection";
-import { QueueContextMenu } from "../../../widgets/queue-context-menu/ui/QueueContextMenu";
-import { QueueSection } from "../../../widgets/queue-section/ui/QueueSection";
-import { SettingsDialog } from "../../../widgets/settings-dialog/ui/SettingsDialog";
-import { applyPreset, clampNonNegative, useDownloaderPage } from "../model/useDownloaderPage";
-import { FileInput } from "../../../shared/ui/file-input/FileInput";
-import styles from "./DownloaderPage.module.css";
+import { useEffect, useRef } from "react";
+import { filters, useDesktop } from "../model/useDesktop";
+import { parseSizeToMb } from "../../../shared/lib/numbers";
+import { Icon } from "./Icon";
+import { QueueTable, QueueMenu, Inspector } from "./QueueTable";
+import { Dialogs } from "./Dialogs";
+import mark from "./art/mark.svg";
+import wordmark from "./art/wordmark.svg";
+import "./desktop.css";
 
 export function DownloaderPage() {
-  const page = useDownloaderPage();
-  const {
-    urlInput,
-    destination,
-    fileName,
-    settings,
-    snapshot,
-    actionError,
-    previewCommand,
-    activeMenu,
-    showLogs,
-    showProgressDetails,
-    showAboutDialog,
-    queuePanelHeight,
-    logsPanelHeight,
-    draggedItemId,
-    contextMenu,
-    selectedCount,
-    progressStats,
-    dialogSettings,
-    importInputRef,
-    menuHostRef,
-    queuePanelRef,
-    logsPanelRef,
-    setUrlInput,
-    setDestination,
-    setFileName,
-    setShowLogs,
-    setShowProgressDetails,
-    setShowAboutDialog,
-    setActionError,
-    setDraggedItemId,
-    setContextMenu,
-    setSettings,
-    openSettingsDialog,
-    closeSettingsDialog,
-    applySettingsDialog,
-    updateDraft,
-    toggleMenu,
-    closeMenus,
-    updatePanelHeights,
-    onQueueContextMenu,
-    onRowContextMenu,
-    addToQueue,
-    importFromTxtFile,
-    onImportFileChange,
-    startQueue,
-    pauseQueue,
-    stopQueue,
-    clearLogs,
-    clearQueue,
-    removeItem,
-    retryItem,
-    retryFailed,
-    removeFailed,
-    setItemPriority,
-    setSelectedPriority,
-    sortQueue,
-    setItemSelected,
-    setAllSelected,
-    removeSelected,
-    retrySelected,
-    reorderItemsByDrag,
-    openSelectedFile,
-    openSelectedFolder,
-    previewCurrentCommand,
-    pasteFromClipboard,
-    browseDestinationFolder,
-    browseCustomAria2Path,
-    exitApp,
-  } = page;
-
+  const d = useDesktop();
+  const { page, t, selected } = d;
+  const { snapshot, settings } = page;
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (d.popup || page.dialogSettings) return;
+      if (e.key === "Escape") {
+        if (d.menu) d.setMenu(null);
+        else if (d.panel) d.setPanel(false);
+        else d.reset();
+      }
+      if (e.ctrlKey && ["KeyK", "KeyN"].includes(e.code)) {
+        e.preventDefault();
+        if (e.code === "KeyK") search.current?.focus();
+        else d.add();
+      }
+      if (selected?.rank && d.canDrag && e.altKey && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+        e.preventDefault();
+        const up = e.key === "ArrowUp";
+        d.move(selected, e.shiftKey ? (up ? 1 : d.waiting.length) : selected.rank + (up ? -1 : 1));
+      }
+    }
+    function close(e: PointerEvent) {
+      if (!(e.target as Element).closest("#pop")) d.setMenu(null);
+    }
+    document.addEventListener("keydown", keys);
+    document.addEventListener("pointerdown", close);
+    return () => {
+      document.removeEventListener("keydown", keys);
+      document.removeEventListener("pointerdown", close);
+    };
+  }, [d, page.dialogSettings, selected]);
+  const speed = d.items.reduce((v, r) => v + (r.kind === "down" ? parseSizeToMb(r.speed) : 0), 0);
+  const nav = filters.map((key) => (
+    <button
+      data-go={"filter:" + key}
+      title={d.names[key]}
+      key={key}
+      aria-pressed={d.filter === key}
+      onClick={() => d.setFilter(key)}
+    >
+      <Icon name={key} />
+      <span>{d.names[key]}</span>
+      <small>{d.items.filter((r) => d.matches(r, key)).length}</small>
+    </button>
+  ));
   return (
-    <main className={styles.appShell}>
-      <FileInput
-        ref={importInputRef}
-        accept=".txt,text/plain"
-        className={styles.hiddenFileInput}
-        onChange={(event) => {
-          void onImportFileChange(event);
-        }}
-      />
-
-      <DownloaderHeader
-        menuHostRef={menuHostRef}
-        activeMenu={activeMenu}
-        settings={settings}
-        onToggleMenu={toggleMenu}
-        onCloseMenus={closeMenus}
-        onImportFromTxtFile={importFromTxtFile}
-        onExit={exitApp}
-        onStartQueue={startQueue}
-        onStopQueue={stopQueue}
-        onPreviewCurrentCommand={previewCurrentCommand}
-        onRetrySelected={retrySelected}
-        onRetryFailed={retryFailed}
-        onRemoveSelected={removeSelected}
-        onRemoveFailed={removeFailed}
-        onClearQueue={clearQueue}
-        onOpenSelectedFile={openSelectedFile}
-        onOpenSelectedFolder={openSelectedFolder}
-        onSetSelectedPriority={setSelectedPriority}
-        onToggleShowLogs={() => {
-          setShowLogs((value) => !value);
-          closeMenus();
-        }}
-        showLogs={showLogs}
-        onSortQueue={sortQueue}
-        onOpenSettingsDialog={openSettingsDialog}
-        onSetLanguage={(language) => {
-          setSettings((prev) => ({ ...prev, language }));
-          closeMenus();
-        }}
-        onOpenAboutDialog={() => {
-          setShowAboutDialog(true);
-          closeMenus();
-        }}
-        onCheckUpdates={() => {
-          setActionError("Check updates: GitHub Releases flow is next step.");
-          closeMenus();
-        }}
-      />
-
-      <AddToQueueSection
-        urlInput={urlInput}
-        onUrlInputChange={setUrlInput}
-        onPasteFromClipboard={pasteFromClipboard}
-        onAddToQueue={addToQueue}
-      />
-
-      <DestinationSection
-        destination={destination}
-        fileName={fileName}
-        onDestinationChange={setDestination}
-        onFileNameChange={setFileName}
-        onBrowseDestinationFolder={browseDestinationFolder}
-      />
-
-      <ProgressSection
-        snapshot={snapshot}
-        progressStats={progressStats}
-        showProgressDetails={showProgressDetails}
-        onToggleDetails={() => setShowProgressDetails((value) => !value)}
-      />
-
-      <QueueActionsSection
-        snapshot={snapshot}
-        onStartQueue={startQueue}
-        onPauseQueue={pauseQueue}
-        onStopQueue={stopQueue}
-        onPreviewCurrentCommand={previewCurrentCommand}
-        onClearLogs={clearLogs}
-      />
-
-      <CommandPreviewSection previewCommand={previewCommand} />
-
-      <QueueSection
-        snapshot={snapshot}
-        selectedCount={selectedCount}
-        draggedItemId={draggedItemId}
-        queuePanelHeight={queuePanelHeight}
-        queuePanelRef={queuePanelRef}
-        onUpdatePanelHeights={updatePanelHeights}
-        onSetDraggedItemId={setDraggedItemId}
-        onReorderItemsByDrag={reorderItemsByDrag}
-        onSetAllSelected={setAllSelected}
-        onSetItemSelected={setItemSelected}
-        onSetItemPriority={setItemPriority}
-        onRetryItem={retryItem}
-        onRemoveItem={removeItem}
-        onQueueContextMenu={onQueueContextMenu}
-        onRowContextMenu={onRowContextMenu}
-      />
-
-      <LogsPanel
-        visible={showLogs}
-        logs={snapshot.logs}
-        actionError={actionError}
-        logsPanelHeight={logsPanelHeight}
-        logsPanelRef={logsPanelRef}
-        onUpdatePanelHeights={updatePanelHeights}
-      />
-
-      <QueueContextMenu
-        visible={contextMenu.visible}
-        x={contextMenu.x}
-        y={contextMenu.y}
-        onClose={() => setContextMenu({ visible: false, x: 0, y: 0 })}
-        onRetrySelected={retrySelected}
-        onRetryFailed={retryFailed}
-        onRemoveSelected={removeSelected}
-        onRemoveFailed={removeFailed}
-        onClearQueue={clearQueue}
-        onOpenSelectedFile={openSelectedFile}
-        onOpenSelectedFolder={openSelectedFolder}
-        onSetSelectedPriority={setSelectedPriority}
-      />
-
-      <SettingsDialog
-        dialogSettings={dialogSettings}
-        onClose={closeSettingsDialog}
-        onApply={applySettingsDialog}
-        onUpdateDraft={updateDraft}
-        onBrowseCustomAria2Path={browseCustomAria2Path}
-        onApplyPreset={applyPreset}
-        onClampNonNegative={clampNonNegative}
-      />
-
-      <AboutDialog visible={showAboutDialog} onClose={() => setShowAboutDialog(false)} />
-    </main>
+    <div
+      lang={settings.language}
+      className={"a2" + (d.panel ? " withPanel" : "") + (d.slim ? " slim" : "")}
+    >
+      <header>
+        <div className="brand">
+          <img src={mark} alt="" />
+          <img src={wordmark} alt="Voodoo Loader" />
+        </div>
+        <div className="spacer" />
+        <label className="search">
+          <Icon name="search" />
+          <input
+            ref={search}
+            type="search"
+            placeholder={t("Поиск загрузок", "Search downloads")}
+            value={d.query}
+            onChange={(e) => d.setQuery(e.target.value)}
+          />
+          <kbd>Ctrl K</kbd>
+        </label>
+        <button title={t("Обновления", "Updates")} onClick={() => d.show("updates")}>
+          <Icon name="bell" />
+        </button>
+        <button title={t("Настройки", "Settings")} onClick={() => d.show("settings")}>
+          <Icon name="gear" />
+        </button>
+        <button title={t("Другие действия", "More actions")} onClick={() => d.show("tools")}>
+          <Icon name="more" />
+        </button>
+      </header>
+      <div id="workspace">
+        <aside id="rail">
+          <button className="primary" aria-label={t("Добавить", "Add download")} onClick={d.add}>
+            <Icon name="plus" />
+            {!d.slim && t("Добавить", "Add download")}
+          </button>
+          <nav>{nav.slice(0, 7)}</nav>
+          <nav>{nav.slice(7)}</nav>
+          <div className="art">
+            <div className="sigil">
+              <img src={mark} alt="" />
+            </div>
+          </div>
+          <button className="space" title={page.destination} onClick={page.browseDestinationFolder}>
+            <Icon name="disk" />
+            <span>{page.destination}</span>
+          </button>
+        </aside>
+        <main>
+          <div className="toolbar">
+            <button aria-label={t("Боковая панель", "Sidebar")} onClick={() => d.setSlim(!d.slim)}>
+              <Icon name="collapse" />
+            </button>
+            <h1>{d.names[d.filter]}</h1>
+            <div className="spacer" />
+            {!d.canDrag && (
+              <button id="orderReset" title={t("Порядок очереди", "Queue order")} onClick={d.reset}>
+                <Icon name="retry" />
+                {t("Порядок очереди", "Queue order")}
+              </button>
+            )}
+            <label className="slots">
+              {t("Одновременно", "Parallel")}
+              <select
+                aria-label={t("Одновременно", "Parallel")}
+                value={d.limit}
+                onChange={(e) => void page.control("limit", "", undefined, Number(e.target.value))}
+              >
+                {[...new Set([0, 1, 2, 3, 4, 5, d.limit])].map((n) => (
+                  <option key={n} value={n}>
+                    {n || "∞"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              data-go="drawer"
+              className="secondary"
+              disabled={!selected}
+              aria-pressed={d.panel}
+              onClick={() => d.setPanel(!d.panel)}
+            >
+              <Icon name="side" />
+              {t("Свойства", "Details")}
+            </button>
+            <button
+              data-go="pauseAll"
+              className="secondary"
+              disabled={!snapshot.isRunning && !d.waiting.length && !d.suspended}
+              onClick={snapshot.isRunning ? page.pauseQueue : page.startQueue}
+            >
+              <Icon name={snapshot.isRunning ? "pause" : "play"} />
+              {snapshot.isRunning
+                ? t("Пауза для всех", "Pause all")
+                : d.suspended
+                  ? t("Продолжить все", "Resume all")
+                  : t("Запустить", "Start queue")}
+            </button>
+            <button
+              className="secondary"
+              title={t("Папка загрузок", "Downloads folder")}
+              onClick={() => void page.reveal(page.destination)}
+            >
+              <Icon name="folder" />
+            </button>
+          </div>
+          <div id="content">
+            <QueueTable d={d} />
+            <Inspector d={d} />
+          </div>
+        </main>
+      </div>
+      <footer>
+        <span className="down">
+          <Icon name="down" size={16} />
+          {speed.toFixed(1)} {t("МБ/с", "MB/s")}
+        </span>
+        <button onClick={() => d.show("settings")}>
+          <Icon name="speed" />
+          {settings.speedPreset}
+        </button>
+        <div className="spacer" />
+        <span className="hint">
+          {t("Симуляция · файлы не скачиваются", "Simulation · no files downloaded")}
+        </span>
+        <button onClick={() => d.show("logs")}>
+          <Icon name="list" />
+          {t("Журнал", "Log")}
+        </button>
+        <button
+          onClick={() =>
+            page.setSettings({ ...settings, language: settings.language === "ru" ? "en" : "ru" })
+          }
+        >
+          {settings.language.toUpperCase()}
+        </button>
+      </footer>
+      <QueueMenu d={d} />
+      <Dialogs d={d} />
+      {page.actionError && !d.popup && (
+        <button id="message" onClick={() => page.setActionError(null)}>
+          {page.actionError}
+          <Icon name="close" />
+        </button>
+      )}
+    </div>
   );
 }

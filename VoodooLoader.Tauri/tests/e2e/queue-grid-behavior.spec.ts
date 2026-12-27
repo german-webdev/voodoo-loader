@@ -21,7 +21,7 @@ interface MockSnapshot {
 }
 
 function withTauriMocks() {
-  const deepClone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+  const deepClone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
   const state: { snapshot: MockSnapshot } = {
     snapshot: {
@@ -82,6 +82,15 @@ function withTauriMocks() {
       switch (cmd) {
         case "queue_snapshot":
           return deepClone(state.snapshot);
+        case "control_task": {
+          const items = state.snapshot.items;
+          const source = items.findIndex((item) => item.id === args?.id);
+          const to = items.findIndex((item) => item.id === args?.targetId);
+          if (args?.action === "move" && source >= 0 && to >= 0) {
+            items.splice(to, 0, items.splice(source, 1)[0]);
+          }
+          return deepClone(state.snapshot);
+        }
         case "set_queue_item_selected": {
           const id = String(args?.id ?? "");
           const selected = Boolean(args?.selected);
@@ -134,10 +143,11 @@ function withTauriMocks() {
   };
 
   (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = tauriInternals;
-  (window as unknown as { __TAURI_EVENT_PLUGIN_INTERNALS__: unknown }).__TAURI_EVENT_PLUGIN_INTERNALS__ =
-    {
-      unregisterListener: () => void 0,
-    };
+  (
+    window as unknown as { __TAURI_EVENT_PLUGIN_INTERNALS__: unknown }
+  ).__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    unregisterListener: () => void 0,
+  };
 
   localStorage.clear();
 }
@@ -164,7 +174,25 @@ test.describe("queue grid behavior", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(withTauriMocks);
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Download queue", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Все загрузки", exact: true })).toBeVisible();
+  });
+
+  test("moves queued rows, preserves the selection and restores queue order", async ({ page }) => {
+    const first = page.getByTestId("queue-row-item-1");
+    const last = page.getByTestId("queue-row-item-3");
+    await last.dragTo(first);
+    await expect(page.locator(".row").first()).toContainText("gamma.bin");
+    await page.getByRole("button", { name: "Свойства" }).click();
+    await expect(page.locator("#inspector")).toContainText("gamma.bin");
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(page.locator(".row").nth(1)).toContainText("gamma.bin");
+    await page.locator("#columns button").first().click();
+    await expect(last).toHaveAttribute("draggable", "false");
+    await page.getByRole("button", { name: "Порядок очереди" }).click();
+    await expect(page.locator(".row").nth(1)).toContainText("gamma.bin");
+    await last.click({ button: "right" });
+    await page.locator("#pop").getByRole("button", { name: "В начало" }).click();
+    await expect(page.locator(".row").first()).toContainText("gamma.bin");
   });
 
   test("resizes status column and respects min/max clamp", async ({ page }) => {

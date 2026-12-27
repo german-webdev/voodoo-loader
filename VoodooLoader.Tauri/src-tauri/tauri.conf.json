@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "Voodoo Loader",
+        "dragDropEnabled": false,
         "width": 1160,
         "height": 760,
         "minWidth": 980,
