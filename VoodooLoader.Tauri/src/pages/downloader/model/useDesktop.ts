@@ -1,5 +1,6 @@
+import { useDownloadDrop } from "./useDownloadDrop";
 import { useSystem } from "./useSystem";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { QueueItem } from "../../../entities/queue/model/types";
 import { parseSizeToMb } from "../../../shared/lib/numbers";
 import { useDownloaderPage } from "./useDownloaderPage";
@@ -32,7 +33,10 @@ export type Popup =
 export function useDesktop() {
   const page = useDownloaderPage();
   const { snapshot, settings } = page;
-  const t = (ru: string, en: string) => (settings.language === "ru" ? ru : en);
+  const t = useCallback(
+    (ru: string, en: string) => (settings.language === "ru" ? ru : en),
+    [settings.language],
+  );
   const [filter, setFilter] = useState<Filter>("all"),
     [query, setQuery] = useState(""),
     [sort, setSort] = useState(0);
@@ -48,6 +52,16 @@ export function useDesktop() {
     setTargets(chosen);
     show(action);
   }
+  const drop = useDownloadDrop(
+    page,
+    popup,
+    ({ tab }) => {
+      setMenu(null);
+      setTab(tab);
+      show("add");
+    },
+    t,
+  );
   const system = useSystem(popup, show, setTab, page);
   const updates = useUpdates(popup === "updates");
   const limit = settings.maxSimultaneousDownloads;
@@ -172,10 +186,12 @@ export function useDesktop() {
           up: t("Остановить раздачу", "Stop seeding"),
         }[r.kind];
   const add = () => {
+    page.setActionError(null);
     setTab(0);
     show("add");
   };
   return {
+    drop,
     targets,
     confirmFiles,
     system,

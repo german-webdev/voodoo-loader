@@ -202,6 +202,35 @@ test.describe("queue grid behavior", () => {
     await expect(page.getByRole("heading", { name: "Все загрузки", exact: true })).toBeVisible();
   });
 
+  test("external drops preview torrents, lists and links before adding",async({page})=>{
+    async function drop(name:string,content:string){
+      const dataTransfer=await page.evaluateHandle(({name,content})=>{
+        const dt=new DataTransfer();
+        if(name) dt.items.add(new File([content],name));
+        else dt.setData("text/uri-list",content);
+        return dt;
+      },{name,content});
+      const area=page.locator(".a2").first();
+      await area.dispatchEvent("dragover",{dataTransfer});
+      await area.dispatchEvent("drop",{dataTransfer});
+      await dataTransfer.dispose();
+    }
+    const modal=page.getByRole("dialog");
+    await drop("Archive.TORRENT","stub");
+    await expect(modal.getByRole("checkbox",{name:/b\.bin/})).toBeChecked();
+    expect(await page.evaluate(()=>sessionStorage.getItem("queued"))).toBeNull();
+    await drop("downloads.txt","https://example.com/a\nhttps://example.com/b");
+    await expect(modal.locator("textarea")).toHaveValue("https://example.com/a\nhttps://example.com/b");
+    await drop("","magnet:?xt=urn:btih:"+"a".repeat(40));
+    await expect(modal.getByPlaceholder("https://")).toHaveValue(/^magnet:/);
+    await drop("wrong.exe","stub");
+    await expect(modal).toContainText("Поддерживаются файлы");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button",{name:"Добавить",exact:true}).click();
+    await expect(modal.getByPlaceholder("https://")).toBeVisible();
+    await expect(modal).not.toContainText("Поддерживаются файлы");
+  });
+
   test("torrent import sends the selected one-based indices",async({page})=>{
     await page.getByRole("button",{name:"Добавить",exact:true}).click();
     const modal=page.getByRole("dialog");
@@ -214,6 +243,22 @@ test.describe("queue grid behavior", () => {
     await queue.click();
     await expect(modal).not.toBeVisible();
     expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("queued")||"{}"))).toMatchObject({torrent:"c3R1Yg==",options:{selection:[2]}});
+  });
+
+  test("menu moves a waiting download one step or to either end", async ({ page }) => {
+    const row = page.getByTestId("queue-row-item-2");
+    const menu = page.locator("#pop");
+    for (const [label, index] of [["Выше", 0], ["Ниже", 1], ["В конец", 2], ["В начало", 0]] as const) {
+      await row.click({ button: "right" });
+      await expect(menu.locator(".steps button")).toHaveText(["Выше", "В начало", "Ниже", "В конец"]);
+      await expect(menu.locator("button").last()).toHaveText("Свойства");
+      await menu.getByRole("button", { name: label, exact: true }).click();
+      await expect(page.locator(".row").nth(index)).toContainText("beta.bin");
+    }
+    await row.click({ button: "right" });
+    await expect(menu.getByRole("button", { name: "Выше" })).toBeDisabled();
+    await menu.getByRole("button", { name: "Свойства" }).click();
+    await expect(page.locator("#inspector")).toContainText("beta.bin");
   });
 
   test("moves queued rows, preserves the selection and restores queue order", async ({ page }) => {

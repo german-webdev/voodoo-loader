@@ -209,6 +209,11 @@ export function DownloaderPage() {
         </button>
       </footer>
       <QueueMenu d={d} />
+      {d.drop.hover && !d.popup && (
+        <div role="status" className="dropHint">
+          {t("Отпустите .torrent, список .txt или ссылку", "Drop a .torrent, .txt list or link")}
+        </div>
+      )}
       <Dialogs d={d} />
       {page.actionError && !d.popup && (
         <button id="message" onClick={() => page.setActionError(null)}>

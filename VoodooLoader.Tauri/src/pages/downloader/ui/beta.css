@@ -73,7 +73,28 @@
 .a2 #pop {
   max-height: calc(100vh - 24px);
   overflow: auto;
-  width: 238px;
+  width: 246px;
+  padding: 9px;
+  background: #1e303e;
+  border-color: #354655;
+}
+.a2 #pop button {
+  gap: 9px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.a2 #pop button:enabled:hover {
+  background: #324959;
+}
+.a2 #pop hr {
+  margin: 5px 1px;
+  border: 0;
+  border-top: 1px solid #3a4d5b;
+}
+.a2 #pop .steps + hr {
+  margin-top: 10px;
 }
 .a2 #pop .steps,
 .a2 .position .steps {
@@ -91,6 +112,18 @@
   gap: 5px;
   padding: 0 6px;
   font-size: 12px;
+}
+.a2 #pop .steps {
+  gap: 6px;
+  padding: 0;
+}
+.a2 #pop .steps button {
+  height: 33px;
+  gap: 9px;
+  padding: 0 11px;
+  font-size: 13px;
+  background: #223746;
+  border-color: #374b5a;
 }
 .a2 .network {
   display: grid;
@@ -169,4 +202,40 @@
     font-size: 0;
     gap: 0;
   }
+}
+.a2 .dropHint {
+  position: fixed;
+  inset: 14px;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border: 2px dashed #b5f888;
+  background: #0c1525ec;
+  color: #b5f888;
+  font-size: 19px;
+  border-radius: 14px;
+}
+.a2 .network > small {
+  display: block;
+  margin: 10px 0;
+  line-height: 1.45;
+  color: #b5c5d8;
+}
+.a2 .torrentName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--dim);
+}
+.a2 .form input[hidden] {
+  display: none;
+}
+.a2 .updateProgress {
+  display: grid;
+  gap: 12px;
+}
+.a2 .updateProgress progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--aqua);
 }

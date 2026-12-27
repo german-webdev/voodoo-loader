@@ -73,11 +73,32 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            VoodooLoader.Tauri/scripts
+            VoodooLoader.Tauri/src-tauri/update-public.key
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/download-artifact@v4
         with:
           pattern: VoodooLoader-*
           merge-multiple: true
           path: packages
+      - name: Sign release checksums with the pinned update identity
+        working-directory: packages
+        env:
+          VOODOO_UPDATE_SIGNING_KEY: ${{ secrets.VOODOO_UPDATE_SIGNING_KEY }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          prefix="VoodooLoader-$VERSION"
+          sha256sum "$prefix-windows-x64-setup.exe" "$prefix-windows-x64-portable.zip" \
+            "$prefix-ubuntu-x64.deb" "$prefix-ubuntu-x64-portable.tar.gz" "aria2-1.37.0.tar.xz" > SHA256SUMS.txt
+          node ../VoodooLoader.Tauri/scripts/sign-update.cjs
       - name: Publish complete release without overwriting existing assets
         working-directory: packages
         env:
@@ -90,7 +111,8 @@ jobs:
           files=("$prefix-windows-x64-setup.exe" "$prefix-windows-x64-portable.zip"
                  "$prefix-ubuntu-x64.deb" "$prefix-ubuntu-x64-portable.tar.gz" "aria2-1.37.0.tar.xz")
           for file in "${files[@]}"; do test -s "$file"; done
-          sha256sum "${files[@]}" > SHA256SUMS.txt
+          sha256sum --strict -c SHA256SUMS.txt
+          test -s SHA256SUMS.txt.sig
           flags=(--latest)
           notes="Stable build from tested $CANDIDATE."
           if [[ "$CHANNEL" == beta ]]; then
@@ -101,5 +123,5 @@ jobs:
           test "$(gh api "repos/$GH_REPO/git/ref/heads/master" --jq .object.sha)" = "$GITHUB_SHA"
           refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$VERSION")
           jq -e --arg target "refs/tags/v$VERSION" 'all(.[]; .ref != $target)' <<< "$refs"
-          gh release create "v$VERSION" "${files[@]}" SHA256SUMS.txt --target "$GITHUB_SHA" \
+          gh release create "v$VERSION" "${files[@]}" SHA256SUMS.txt SHA256SUMS.txt.sig --target "$GITHUB_SHA" \
             --title "Voodoo Loader $VERSION" --notes "$notes" "${flags[@]}"

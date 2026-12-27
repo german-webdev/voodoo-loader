@@ -1,3 +1,4 @@
+import { links } from "../model/useDownloadDrop";
 import { useEffect, useRef, useState } from "react";
 import type { Desktop, Popup } from "../model/useDesktop";
 import {
@@ -10,14 +11,51 @@ import { SettingsDialog } from "../../../widgets/settings-dialog/ui/SettingsDial
 import { About, FilesDialog } from "./QueuePanels";
 import { pick, size, useVolumes } from "../model/useSystem";
 import { Icon } from "./Icon";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { UpdatePanel } from "./UpdatePanel";
 
 function AddForm({ d }: { d: Desktop }) {
   const { t, page, tab } = d;
   const [list, setList] = useState(""),
     [busy, setBusy] = useState(false);
+  const torrentPicker = useRef<HTMLInputElement>(null);
   const [torrent, setTorrent] = useState<TorrentInput>();
   const [error, setError] = useState("");
+  const drop = d.drop.input;
+  function choose(file: File | undefined, tab: number) {
+    if (file) d.drop.setInput({ file, tab });
+  }
+  useEffect(() => {
+    if (!drop) return;
+    let active = true;
+
+    setError(drop.error ?? "");
+    setTorrent(undefined);
+    setList(drop.text ?? "");
+    setBusy(!!drop.file);
+    if (drop.file) {
+      const file = drop.file;
+      const read = async () => {
+        if (drop.tab === 2) {
+          const result = await inspectTorrent(file);
+          if (active) setTorrent(result);
+        } else {
+          if (file.size > 1024 * 1024) throw new Error(".txt > 1 MB");
+          const text = links(await file.text(), t);
+          if (active) setList(text);
+        }
+      };
+      void read()
+        .catch((e) => {
+          if (active) setError(e instanceof Error ? e.message : String(e));
+        })
+        .finally(() => {
+          if (active) setBusy(false);
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [drop, t]);
   const [folder, setFolder] = useState(page.destination);
   const [disk] = useVolumes([folder]);
   const chosenSize =
@@ -47,10 +85,27 @@ function AddForm({ d }: { d: Desktop }) {
   }
   return (
     <>
+      {d.drop.hover && (
+        <div role="status" className="dropHint">
+          {t("Отпустите файл или ссылку", "Drop a file or link")}
+        </div>
+      )}
+      {error && (
+        <span role="alert" className="error">
+          {error}
+        </span>
+      )}
       <div className="segments">
         {[t("Ссылка / magnet", "Link / magnet"), t("Список", "List"), t("Торрент", "Torrent")].map(
           (s, i) => (
-            <button key={i} className={tab === i ? "chosen" : ""} onClick={() => d.setTab(i)}>
+            <button
+              key={i}
+              className={tab === i ? "chosen" : ""}
+              onClick={() => {
+                setError("");
+                d.setTab(i);
+              }}
+            >
               <Icon name={i === 0 ? "link" : i === 1 ? "list" : "peers"} />
               {s}
             </button>
@@ -93,39 +148,43 @@ function AddForm({ d }: { d: Desktop }) {
             <input
               type="file"
               accept=".txt,text/plain"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (file) setList(await file.text());
-              }}
+              disabled={busy}
+              onChange={(e) => choose(e.currentTarget.files?.[0], 1)}
             />
           </label>
         </>
       )}
       {tab === 2 && (
         <>
-          <label>
+          <div>
             {t("Файл .torrent", "Torrent file")}
+            <div className="inline">
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => torrentPicker.current?.click()}
+              >
+                {t("Выбрать файл", "Choose file")}
+              </button>
+              <span className="torrentName">
+                {drop?.tab === 2 && drop.file
+                  ? drop.file.name
+                  : t("или перетащите в окно", "or drop it here")}
+              </span>
+            </div>
             <input
+              ref={torrentPicker}
+              hidden
               type="file"
               accept=".torrent,application/x-bittorrent"
-              disabled={busy}
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                setTorrent(undefined);
-                setError("");
-                if (!file) return;
-                setBusy(true);
-                try {
-                  setTorrent(await inspectTorrent(file));
-                } catch (err) {
-                  setError(String(err));
-                } finally {
-                  setBusy(false);
-                }
+              onChange={(e) => {
+                choose(e.currentTarget.files?.[0], 2);
+                e.currentTarget.value = "";
               }}
             />
-          </label>
-          {error && <span className="error">{error}</span>}
+          </div>
+
           {torrent && (
             <>
               <div className="inline">
@@ -282,75 +341,8 @@ function Content({ d, mode }: { d: Desktop; mode: Popup }) {
           </>
         )
       );
-    case "updates": {
-      const { beta, toggle, offer, error, retry, version } = d.updates;
-      return (
-        <>
-          <strong>Voodoo Loader {version}</strong>
-          <button className="beta-option" role="switch" aria-checked={beta} onClick={toggle}>
-            {t("Получать бета-версии", "Get beta releases")}
-            <span />
-          </button>
-          <small>
-            {beta
-              ? t(
-                  "Стабильные и тестовые версии. Бета устанавливается отдельно.",
-                  "Stable and beta builds. Beta installs separately.",
-                )
-              : t("Только стабильные версии.", "Stable releases only.")}
-          </small>
-          {error ? (
-            <p role="alert">
-              {t(
-                "Не удалось получить подходящий пакет с GitHub.",
-                "Could not find a compatible package on GitHub.",
-              )}
-            </p>
-          ) : !offer ? (
-            <p role="status">{t("Проверяем GitHub…", "Checking GitHub…")}</p>
-          ) : offer.newer || offer.returnToStable ? (
-            <>
-              <p>
-                {offer.returnToStable
-                  ? t(
-                      "Последняя стабильная версия старше установленной беты: ",
-                      "The latest stable version predates this beta: ",
-                    )
-                  : t("Доступна версия ", "Available: ")}
-                {offer.tag}
-              </p>
-              <small>
-                {offer.name} ·{" "}
-                {offer.name.includes("portable")
-                  ? t("Распакуйте архив вручную.", "Extract the archive manually.")
-                  : t(
-                      "Запустите установщик после скачивания.",
-                      "Run the installer after download.",
-                    )}
-              </small>
-              <button
-                className="primary"
-                onClick={() =>
-                  void openUrl(offer.url).catch(() =>
-                    page.setActionError(t("Не удалось открыть ссылку.", "Could not open link.")),
-                  )
-                }
-              >
-                <Icon name="down" />
-                {offer.beta
-                  ? t("Скачать бету", "Download beta")
-                  : t("Скачать стабильную версию", "Download stable")}
-              </button>
-            </>
-          ) : (
-            <p>{t("Обновлений нет", "Up to date")}</p>
-          )}
-          <button className="secondary" disabled={!offer && !error} onClick={retry}>
-            {t("Проверить ещё раз", "Check again")}
-          </button>
-        </>
-      );
-    }
+    case "updates":
+      return <UpdatePanel d={d} />;
     case "settings":
       return (
         <>

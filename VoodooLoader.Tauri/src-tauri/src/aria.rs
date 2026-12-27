@@ -69,6 +69,8 @@ impl Aria {
                 "--no-netrc=true",
                 "--file-allocation=none",
                 "--seed-time=0",
+                "--bt-tracker-connect-timeout=8",
+                "--bt-tracker-timeout=15",
                 "--max-concurrent-downloads=1000",
                 "--allow-overwrite=false",
                 "--auto-file-renaming=true",
@@ -90,6 +92,14 @@ impl Aria {
                 "--enable-dht6=false",
                 "--bt-enable-lpd=false",
                 "--enable-peer-exchange=false",
+            ]);
+        } else {
+            // A clean install has neither a DHT table nor a default bootstrap host.
+            // aria2 itself respects the private flag. Do not inject third-party trackers.
+            cmd.args([
+                "--enable-dht=true",
+                "--dht-entry-point=router.bittorrent.com:6881",
+                "--enable-peer-exchange=true",
             ]);
         }
         #[cfg(windows)]
