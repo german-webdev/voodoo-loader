@@ -156,13 +156,13 @@ export function DownloaderPage() {
             <button
               data-go="pauseAll"
               className="secondary"
-              disabled={!snapshot.isRunning && !d.waiting.length && !d.suspended}
+              disabled={!snapshot.isRunning && !d.waiting.length && !d.canResume}
               onClick={snapshot.isRunning ? page.pauseQueue : page.startQueue}
             >
               <Icon name={snapshot.isRunning ? "pause" : "play"} />
               {snapshot.isRunning
                 ? t("Пауза для всех", "Pause all")
-                : d.suspended
+                : d.canResume
                   ? t("Продолжить все", "Resume all")
                   : t("Запустить", "Start queue")}
             </button>

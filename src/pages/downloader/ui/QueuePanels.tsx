@@ -61,7 +61,7 @@ export function Selection({ d }: { d: Desktop }) {
   if (!marked.length) return null;
   const some = (...s: string[]) => marked.filter((r) => s.includes(r.status));
   const pause = some("Queued", "Downloading"),
-    start = some("Paused", "Queued"),
+    start = marked.filter((r) => r.kind === "pause" || r.kind === "clock"),
     repeat = some("Completed", "Canceled", "Failed");
   const apply = (rows: Row[], action: string) =>
     void page.batch(
@@ -77,7 +77,7 @@ export function Selection({ d }: { d: Desktop }) {
         <Icon name="pause" />
         {t("Пауза", "Pause")}
       </button>
-      <button disabled={!start.length || d.suspended} onClick={() => apply(start, "start")}>
+      <button disabled={!start.length} onClick={() => apply(start, "start")}>
         <Icon name="play" />
         {t("Запустить", "Start")}
       </button>

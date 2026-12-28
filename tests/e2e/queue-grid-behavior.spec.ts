@@ -88,6 +88,11 @@ function withTauriMocks() {
           if (args?.action === "limit") sessionStorage.setItem("limit", String(args.limit));
           const source = items.findIndex((item) => item.id === args?.id);
           const to = items.findIndex((item) => item.id === args?.targetId);
+          if (args?.action === "start" && source >= 0) {
+            items[source].status = "Downloading";
+            state.snapshot.isPaused = false;
+            state.snapshot.isRunning = true;
+          }
           if (args?.action === "move" && source >= 0 && to >= 0) {
             items.splice(to, 0, items.splice(source, 1)[0]);
           }
@@ -313,6 +318,19 @@ test.describe("queue grid behavior", () => {
     await last.click({ button: "right" });
     await page.locator("#pop").getByRole("button", { name: "В начало" }).click();
     await expect(page.locator(".row").first()).toContainText("gamma.bin");
+  });
+
+  test("download now targets one task even on global pause", async ({ page }) => {
+    const toolbar = page.locator('[data-go="pauseAll"]');
+    await toolbar.click();
+    await toolbar.click();
+    await expect(toolbar).toHaveText("Продолжить все");
+    const row = page.getByTestId("queue-row-item-2");
+    await expect(row.getByRole("button", { name: "Скачать сейчас" })).toBeEnabled();
+    await row.click({ button: "right" });
+    await page.locator("#pop").getByRole("button", { name: "Скачать сейчас" }).click();
+    await expect(row.getByRole("button", { name: "Приостановить" })).toBeVisible();
+    await expect(toolbar).toHaveText("Пауза для всех");
   });
 
   test("adding a task under global pause does not start the queue", async ({ page }) => {

@@ -27,6 +27,7 @@ export interface QueueItem {
   url: string;
   destination: string;
   status: QueueStatus;
+  pausedByQueue?: boolean;
   progress: number;
   speed: string;
   eta: string;

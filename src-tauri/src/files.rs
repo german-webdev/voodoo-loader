@@ -334,6 +334,16 @@ fn change(
     match action {
         "remove" | "trash" => q.items.retain(|x| !choose(x)),
         "pause" | "start" | "copy" | "replace" => {
+            if action == "start" && q.is_paused {
+                if !q
+                    .items
+                    .iter()
+                    .any(|x| choose(x) && (is_active_status(&x.status) || x.status == "Paused"))
+                {
+                    return Err("Проверьте выбранные задачи".into());
+                }
+                task_control::split_global_pause(&mut q);
+            }
             let mut start = false;
             for x in q.items.iter_mut().filter(|x| choose(x)) {
                 match action {
@@ -344,6 +354,7 @@ fn change(
                     }
                     "start" if matches!(x.status.as_str(), "Paused" | "Queued") => {
                         x.status = "Queued".into();
+                        x.paused_by_queue = false;
                         start = true;
                     }
                     "copy" | "replace"
@@ -382,7 +393,11 @@ fn change(
             }
             if start && !q.is_paused {
                 q.is_running = true;
-                q.max_simultaneous_downloads = limit.clamp(1, 32);
+                q.max_simultaneous_downloads = if action == "start" {
+                    limit
+                } else {
+                    limit.clamp(1, 32)
+                };
             }
         }
         _ => return Err("Неизвестная команда".into()),
@@ -444,6 +459,35 @@ pub async fn batch(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn group_start_from_global_pause_uses_only_selected_slots() {
+        let store = QueueStore::default();
+        {
+            let mut q = store.runtime.lock().unwrap();
+            q.is_paused = true;
+            for (id, status) in [
+                ("a", "Downloading"),
+                ("b", "Queued"),
+                ("c", "Paused"),
+                ("d", "Queued"),
+            ] {
+                q.items.push(QueueItem {
+                    id: id.into(),
+                    status: status.into(),
+                    ..Default::default()
+                });
+            }
+        }
+        change(&store, &["b".into(), "c".into()], "start", &[], 0).unwrap();
+        let mut q = store.runtime.lock().unwrap();
+        worker::schedule(&mut q);
+        assert!(q.is_running && !q.is_paused);
+        for item in &q.items {
+            let selected = matches!(item.id.as_str(), "b" | "c");
+            assert_eq!(item.status, if selected { "Downloading" } else { "Paused" });
+            assert_eq!(item.paused_by_queue, !selected);
+        }
+    }
     #[test]
     fn group_start_prioritizes_selected_without_interrupting_unselected() {
         let store = QueueStore::default();

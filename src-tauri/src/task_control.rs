@@ -13,8 +13,33 @@ pub(super) enum TaskAction {
 
 fn idle(item: &mut QueueItem, state: &str) {
     item.status = state.to_owned();
+    item.paused_by_queue = false;
     item.speed = "0 MB/s".into();
     item.eta = "--".into();
+}
+
+// Convert a global pause into per-task holds before letting the scheduler run.
+// Only these holds, not explicit individual pauses, are lifted by Resume all.
+pub(super) fn split_global_pause(queue: &mut QueueRuntime) {
+    if queue.is_paused {
+        for item in &mut queue.items {
+            if is_active_status(&item.status) {
+                idle(item, "Paused");
+                item.paused_by_queue = true;
+            }
+        }
+        queue.is_paused = false;
+    }
+}
+
+pub(super) fn resume_queue(queue: &mut QueueRuntime) {
+    for item in &mut queue.items {
+        if item.paused_by_queue && item.status == "Paused" {
+            idle(item, "Queued");
+        }
+    }
+    queue.is_paused = false;
+    queue.is_running = queue.items.iter().any(|it| is_active_status(&it.status));
 }
 
 pub(super) fn apply(
@@ -62,21 +87,28 @@ pub(super) fn apply(
             let item = items.remove(index);
             items.insert(to, item);
         }
-        TaskAction::Start if matches!(status, "Queued" | "Paused") => {
-            if queue.is_paused {
-                return Err("Resume the queue first.".into());
-            }
+        TaskAction::Start
+            if matches!(status, "Queued" | "Paused")
+                || (queue.is_paused && status == "Downloading") =>
+        {
+            split_global_pause(queue);
+            let items = &mut queue.items;
             let busy = items.iter().filter(|i| i.status == "Downloading").count();
-            if limit != 0 && busy >= limit as usize {
-                let other = target
-                    .filter(|&n| items[n].status == "Downloading")
-                    .ok_or("Queue changed. Select an active task again.")?;
-                items[index].status = "Downloading".into();
+            let replace = if limit != 0 && busy >= limit as usize {
+                Some(
+                    target
+                        .filter(|&n| items[n].status == "Downloading")
+                        .ok_or("Queue changed. Select an active task again.")?,
+                )
+            } else {
+                None
+            };
+            items[index].paused_by_queue = false;
+            items[index].status = "Downloading".into();
+            if let Some(other) = replace {
                 let mut displaced = items.remove(other);
                 idle(&mut displaced, "Queued");
                 items.insert(0, displaced);
-            } else {
-                items[index].status = "Downloading".into();
             }
             queue.max_simultaneous_downloads = limit;
             queue.is_running = true;
@@ -135,13 +167,35 @@ mod tests {
         assert_eq!(q.items[1].status, "Downloading");
     }
     #[test]
-    fn global_pause_blocks_individual_start_even_before_first_tick() {
+    fn individual_start_after_restart_only_runs_requested_item() {
         let mut q = queue();
         q.is_paused = true;
         idle(&mut q.items[0], "Queued");
-        assert!(apply(&mut q, TaskAction::Start, "b", None, 1).is_err());
-        assert!(!q.is_running);
-        assert!(q.items.iter().all(|i| i.status == "Queued"));
+        idle(&mut q.items[2], "Paused");
+        apply(&mut q, TaskAction::Start, "b", None, 5).unwrap();
+        worker::schedule(&mut q);
+        assert!(q.is_running && !q.is_paused);
+        assert_eq!(q.items[1].status, "Downloading");
+        assert_eq!(q.items[0].status, "Paused");
+        assert_eq!(q.items[0].progress, 24.);
+        resume_queue(&mut q);
+        worker::schedule(&mut q);
+        assert_eq!(q.items[0].status, "Downloading");
+        assert_eq!(q.items[2].status, "Paused");
+    }
+
+    #[test]
+    fn paused_active_slot_does_not_need_preemption() {
+        let mut q = queue();
+        q.is_paused = true;
+        apply(&mut q, TaskAction::Start, "c", None, 1).unwrap();
+        assert_eq!(q.items[0].status, "Paused");
+        assert_eq!(q.items[2].status, "Downloading");
+        assert!(apply(&mut q, TaskAction::Start, "a", None, 1).is_err());
+        assert!(q.items[0].paused_by_queue);
+        apply(&mut q, TaskAction::Start, "a", Some("c"), 1).unwrap();
+        assert_eq!(q.items[1].status, "Downloading");
+        assert!(!q.items[1].paused_by_queue);
     }
 
     #[test]

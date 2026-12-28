@@ -65,8 +65,11 @@ export function useDesktop() {
   const system = useSystem(popup, show, setTab, page);
   const updates = useUpdates(popup === "updates");
   const limit = settings.maxSimultaneousDownloads;
-  const active = snapshot.items.filter((x) => x.status === "Downloading");
-  const suspended = snapshot.isPaused ?? (!snapshot.isRunning && active.length > 0);
+  const downloading = snapshot.items.filter((x) => x.status === "Downloading");
+  const suspended = snapshot.isPaused ?? (!snapshot.isRunning && downloading.length > 0);
+  const active = suspended ? [] : downloading;
+  const canResume =
+    suspended || snapshot.items.some((x) => x.status === "Paused" && x.pausedByQueue);
   const names = {
     all: t("Все загрузки", "Downloads"),
     down: t("Загружаются", "Downloading"),
@@ -159,7 +162,6 @@ export function useDesktop() {
       case "done":
         return page.reveal(r.destination, r.path);
       default:
-        if (suspended) return page.startQueue();
         return start(r);
     }
   }
@@ -174,17 +176,15 @@ export function useDesktop() {
           up: t("Раздача", "Seeding"),
         }[r.kind];
   const actionName = (r: Row) =>
-    suspended && r.status === "Downloading"
-      ? t("Продолжить все", "Resume all")
-      : {
-          ...names,
-          down: t("Приостановить", "Pause"),
-          pause: t("Продолжить", "Resume"),
-          clock: t("Скачать сейчас", "Download now"),
-          error: t("Повторить", "Retry"),
-          done: t("В папке", "Show in folder"),
-          up: t("Остановить раздачу", "Stop seeding"),
-        }[r.kind];
+    ({
+      ...names,
+      down: t("Приостановить", "Pause"),
+      pause: t("Продолжить", "Resume"),
+      clock: t("Скачать сейчас", "Download now"),
+      error: t("Повторить", "Retry"),
+      done: t("В папке", "Show in folder"),
+      up: t("Остановить раздачу", "Stop seeding"),
+    })[r.kind];
   const add = () => {
     page.setActionError(null);
     setTab(0);
@@ -221,6 +221,7 @@ export function useDesktop() {
     setTab,
     limit,
     suspended,
+    canResume,
     names,
     items,
     matches,

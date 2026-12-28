@@ -655,8 +655,16 @@ mod tests {
                     session::checkpoint(&store, &mut vec![]).unwrap();
                     let mut restored = session::decode(&std::fs::read(path).unwrap()).unwrap();
                     assert!(restored.is_paused);
-                    restored.is_paused = false;
-                    restored.is_running = true;
+                    let id = restored.items[0].id.clone();
+                    task_control::apply(
+                        &mut restored,
+                        task_control::TaskAction::Start,
+                        &id,
+                        None,
+                        5,
+                    )
+                    .unwrap();
+                    assert!(restored.is_running && !restored.is_paused);
                     *store.runtime.lock().unwrap() = restored;
                     worker = Worker {
                         rpc: Some(Aria::spawn(&aria::binary().unwrap(), true).unwrap()),

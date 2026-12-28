@@ -50,7 +50,6 @@ function Action({ d, r, full = false }: { d: Desktop; r: Row; full?: boolean }) 
   return (
     <button
       className={full ? "secondary" : ""}
-      disabled={d.suspended && (!!r.rank || r.status === "Paused")}
       title={d.actionName(r)}
       aria-label={d.actionName(r)}
       onClick={() => void d.act(r)}
@@ -134,10 +133,7 @@ export function QueueMenu({ d }: { d: Desktop }) {
           <hr />
         </>
       )}
-      <button
-        onClick={() => void d.act(r)}
-        disabled={d.suspended && (!!r.rank || r.status === "Paused")}
-      >
+      <button onClick={() => void d.act(r)}>
         <Icon name={r.kind === "down" ? "pause" : "play"} />
         {d.actionName(r)}
       </button>

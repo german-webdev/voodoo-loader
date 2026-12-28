@@ -27,6 +27,8 @@ struct QueueItem {
     url: String,
     destination: String,
     status: String,
+    #[serde(default)]
+    paused_by_queue: bool,
     progress: f32,
     speed: String,
     eta: String,
@@ -998,8 +1000,7 @@ fn start_queue(
         if let Some(max) = max_simultaneous_downloads {
             runtime.max_simultaneous_downloads = max;
         }
-        runtime.is_paused = false;
-        runtime.is_running = runtime.items.iter().any(|it| is_active_status(&it.status));
+        task_control::resume_queue(&mut runtime);
         snapshot_from_runtime(&runtime)
     };
     let _ = emit_snapshot(&app, &snapshot);
