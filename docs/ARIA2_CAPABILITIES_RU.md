@@ -6,13 +6,13 @@
 
 ## Что определяет скорость
 
-| Что хочет пользователь | Настройка | Ограничение для штатной сборки 1.37.0 |
-|---|---|---|
-| Скачивать несколько заданий сразу | `-j` | От 1. Значение по умолчанию в aria2 — 5, для продукта предлагаем 1 |
-| Увеличить число соединений на один сервер в рамках задачи | `-x` | 1–16, по умолчанию 1. Это тот же параметр, что и `--max-connection-per-server` |
-| Скачать один файл по частям | `-s` | От 1, по умолчанию 5. Учитывать лимит на сервер, число зеркал и поддержку Range |
-| Не дробить мелкие участки | `-k` | 1M–1G, по умолчанию 20M. Участок меньше 2 × k не делится. Это не фиксированный размер части |
-| Не занять весь канал | Лимит загрузки и отдачи | Отдельно на задачу и суммарно, в байтах/с. Здесь 0 снимает ограничение |
+| Что хочет пользователь                                    | Настройка               | Ограничение для штатной сборки 1.37.0                                                       |
+| --------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------- |
+| Скачивать несколько заданий сразу                         | `-j`                    | От 1. Значение по умолчанию в aria2 — 5, для продукта предлагаем 1                          |
+| Увеличить число соединений на один сервер в рамках задачи | `-x`                    | 1–16, по умолчанию 1. Это тот же параметр, что и `--max-connection-per-server`              |
+| Скачать один файл по частям                               | `-s`                    | От 1, по умолчанию 5. Учитывать лимит на сервер, число зеркал и поддержку Range             |
+| Не дробить мелкие участки                                 | `-k`                    | 1M–1G, по умолчанию 20M. Участок меньше 2 × k не делится. Это не фиксированный размер части |
+| Не занять весь канал                                      | Лимит загрузки и отдачи | Отдельно на задачу и суммарно, в байтах/с. Здесь 0 снимает ограничение                      |
 
 Диапазоны проверены по [OptionHandlerFactory.cc](https://github.com/aria2/aria2/blob/release-1.37.0/src/OptionHandlerFactory.cc#L430-L447). Параллельность не гарантирует ускорения. На источнике без Range или с ограничением запросов показать причину и предложить одно соединение. Для BitTorrent управлять пирами и отдачей отдельно.
 
@@ -70,7 +70,7 @@
 
 ### Служебные и расширенные возможности (62)
 
-Возобновление и конфликты файлов, предвыделение места, кеш диска, mmap, лимиты скорости, DNS, IPv6, интерфейсы, DSCP, обработка событий, результаты, сессии, системные ограничения и диагностика. Сначала — лимиты, конфликты, восстановление и понятные ошибки. Консольные параметры оставить движку. Не принимать произвольные команды on-* из ссылок, импорта или настроек.
+Возобновление и конфликты файлов, предвыделение места, кеш диска, mmap, лимиты скорости, DNS, IPv6, интерфейсы, DSCP, обработка событий, результаты, сессии, системные ограничения и диагностика. Сначала — лимиты, конфликты, восстановление и понятные ошибки. Консольные параметры оставить движку. Не принимать произвольные команды on-\* из ссылок, импорта или настроек.
 
 `--allow-overwrite`, `--allow-piece-length-change`, `--always-resume`, `--async-dns`, `--async-dns-server`, `--auto-file-renaming`, `--auto-save-interval`, `--conditional-get`, `--conf-path`, `--console-log-level`, `--content-disposition-default-utf8`, `--daemon`, `--deferred-input`, `--disable-ipv6`, `--disk-cache`, `--download-result`, `--dscp`, `--rlimit-nofile`, `--enable-color`, `--enable-mmap`, `--event-poll`, `--file-allocation`, `--force-save`, `--save-not-found`, `--gid`, `--hash-check-only`, `--human-readable`, `--interface`, `--keep-unfinished-download-result`, `--max-download-result`, `--max-mmap-limit`, `--max-resume-failure-tries`, `--min-tls-version`, `--multiple-interface`, `--log-level`, `--on-bt-download-complete`, `--on-download-complete`, `--on-download-error`, `--on-download-pause`, `--on-download-start`, `--on-download-stop`, `--optimize-concurrent-downloads`, `--piece-length`, `--show-console-readout`, `--stderr`, `--summary-interval`, `--force-sequential`, `--max-overall-download-limit`, `--max-download-limit`, `--no-conf`, `--no-file-allocation-limit`, `--parameterized-uri`, `--quiet`, `--realtime-chunk-checksum`, `--remove-control-file`, `--save-session`, `--save-session-interval`, `--socket-recv-buffer-size`, `--stop`, `--stop-with-process`, `--truncate-console-readout`, `--version`.
 
@@ -78,16 +78,16 @@
 
 aria2 поддерживает JSON-RPC через HTTP и WebSocket, а также XML-RPC. Для Voodoo Loader предлагается один локальный JSON-RPC клиент на стороне Rust. События WebSocket дополнять запросами состояния. Уведомления не содержат непрерывного потока байтов прогресса. Встроенная библиотека libaria2 — отдельный способ интеграции, в этот объём не входит.
 
-| Действие | Методы |
-|---|---|
-| Добавить источник | `aria2.addUri`, `aria2.addTorrent`, `aria2.addMetalink` |
-| Удалить, приостановить или продолжить | `aria2.remove`, `aria2.forceRemove`, `aria2.pause`, `aria2.pauseAll`, `aria2.forcePause`, `aria2.forcePauseAll`, `aria2.unpause`, `aria2.unpauseAll` |
+| Действие                                                   | Методы                                                                                                                                                    |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Добавить источник                                          | `aria2.addUri`, `aria2.addTorrent`, `aria2.addMetalink`                                                                                                   |
+| Удалить, приостановить или продолжить                      | `aria2.remove`, `aria2.forceRemove`, `aria2.pause`, `aria2.pauseAll`, `aria2.forcePause`, `aria2.forcePauseAll`, `aria2.unpause`, `aria2.unpauseAll`      |
 | Получить состояние, файлы, адреса, пиры, серверы и очереди | `aria2.tellStatus`, `aria2.getUris`, `aria2.getFiles`, `aria2.getPeers`, `aria2.getServers`, `aria2.tellActive`, `aria2.tellWaiting`, `aria2.tellStopped` |
-| Изменить позицию ожидающей задачи или её источники | `aria2.changePosition`, `aria2.changeUri` |
-| Настроить задачу или весь движок, получить сводку | `aria2.getOption`, `aria2.changeOption`, `aria2.getGlobalOption`, `aria2.changeGlobalOption`, `aria2.getGlobalStat` |
-| Очистить результаты в движке без удаления файлов | `aria2.purgeDownloadResult`, `aria2.removeDownloadResult` |
-| Версия, сессия, завершение и сохранение | `aria2.getVersion`, `aria2.getSessionInfo`, `aria2.shutdown`, `aria2.forceShutdown`, `aria2.saveSession` |
-| Группировка вызовов и обнаружение возможностей | `system.multicall`, `system.listMethods`, `system.listNotifications` |
+| Изменить позицию ожидающей задачи или её источники         | `aria2.changePosition`, `aria2.changeUri`                                                                                                                 |
+| Настроить задачу или весь движок, получить сводку          | `aria2.getOption`, `aria2.changeOption`, `aria2.getGlobalOption`, `aria2.changeGlobalOption`, `aria2.getGlobalStat`                                       |
+| Очистить результаты в движке без удаления файлов           | `aria2.purgeDownloadResult`, `aria2.removeDownloadResult`                                                                                                 |
+| Версия, сессия, завершение и сохранение                    | `aria2.getVersion`, `aria2.getSessionInfo`, `aria2.shutdown`, `aria2.forceShutdown`, `aria2.saveSession`                                                  |
+| Группировка вызовов и обнаружение возможностей             | `system.multicall`, `system.listMethods`, `system.listNotifications`                                                                                      |
 
 Уведомления: `aria2.onDownloadStart`, `aria2.onDownloadPause`, `aria2.onDownloadStop`, `aria2.onDownloadComplete`, `aria2.onDownloadError`, `aria2.onBtDownloadComplete`.
 

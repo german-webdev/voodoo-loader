@@ -14,6 +14,7 @@ Target baseline: `0.2.0-alpha`
 - [x] Add dependency scripts for dev, test, e2e, storybook, build
 
 Acceptance:
+
 - `npm run lint` passes
 - `npm run format:check` passes
 - hooks block bad commits/pushes locally
@@ -28,6 +29,7 @@ Acceptance:
 - [x] Keep product naming as `Voodoo Loader` everywhere
 
 Acceptance:
+
 - Main flows work after refactor
 - No critical logic remains hardcoded in one file
 - Shared UI components are reused in multiple places
@@ -43,6 +45,7 @@ Acceptance:
 - [ ] Header layout parity and sticky behavior on scroll
 
 Acceptance:
+
 - Functional parity checklist passes on manual QA
 - No regressions against agreed update list
 
@@ -56,6 +59,7 @@ Acceptance:
 - [x] Add backend (Rust) unit tests for queue helpers/logic where possible
 
 Acceptance:
+
 - `npm run test` and `npm run test:coverage` pass
 - `npm run e2e` passes in CI profile
 - `npm run storybook:build` passes
@@ -68,6 +72,7 @@ Acceptance:
 - [x] Document when to run each agent gate in PR workflow
 
 Acceptance:
+
 - Guides are versioned in repo and referenced in CONTRIBUTING
 
 ## 6. CI/CD and Versioning
@@ -78,6 +83,7 @@ Acceptance:
 - [ ] Add changelog/version bump policy
 
 Acceptance:
+
 - Green pipeline on both branches
 - New tags are generated consistently
 - Release artifacts are attached and traceable
@@ -90,4 +96,5 @@ Acceptance:
 - [ ] Keep rollback-safe history
 
 Acceptance:
+
 - Every merged PR references checklist items closed in that phase

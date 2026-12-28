@@ -43,13 +43,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/master
-          node VoodooLoader.Tauri/scripts/validate-version.cjs --branch master
-          version=$(node VoodooLoader.Tauri/scripts/release-version.cjs)
+          node scripts/validate-version.cjs --branch master
+          version=$(node scripts/release-version.cjs)
           tag="v$version"
           if git show-ref --verify --quiet "refs/tags/$tag"; then
             echo "Tag $tag already exists"; exit 1
           fi
-          base=$(node -p "require('./VoodooLoader.Tauri/package.json').version")
+          base=$(node -p "require('./package.json').version")
           if git show-ref --verify --quiet "refs/tags/v$base"; then
             echo "Stable version already released. Bump the base version first."; exit 1
           fi
@@ -77,8 +77,8 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            VoodooLoader.Tauri/scripts
-            VoodooLoader.Tauri/src-tauri/update-public.key
+            scripts
+            src-tauri/update-public.key
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
@@ -98,7 +98,7 @@ jobs:
           prefix="VoodooLoader-$VERSION"
           sha256sum "$prefix-windows-x64-setup.exe" "$prefix-windows-x64-portable.zip" \
             "$prefix-ubuntu-x64.deb" "$prefix-ubuntu-x64-portable.tar.gz" "aria2-1.37.0.tar.xz" > SHA256SUMS.txt
-          node ../VoodooLoader.Tauri/scripts/sign-update.cjs
+          node ../scripts/sign-update.cjs
       - name: Publish complete release without overwriting existing assets
         working-directory: packages
         env:
@@ -117,8 +117,8 @@ jobs:
           notes="Stable build from tested $CANDIDATE."
           if [[ "$CHANNEL" == beta ]]; then
             flags=(--prerelease --latest=false)
-            if [[ -f "../VoodooLoader.Tauri/scripts/notes/$VERSION.md" ]]; then
-              notes=$(<"../VoodooLoader.Tauri/scripts/notes/$VERSION.md")
+            if [[ -f "../scripts/notes/$VERSION.md" ]]; then
+              notes=$(<"../scripts/notes/$VERSION.md")
             else
               notes="Тестовая версия для Windows и Ubuntu. Установка: setup.exe или .deb. Для получения бета-версий включите их в панели обновлений. После перезапуска проверьте очередь и нажмите «Продолжить все». Бета устанавливается отдельно от стабильной версии. При работе с BitTorrent возможна отдача данных другим участникам."
             fi

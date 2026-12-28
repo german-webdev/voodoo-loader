@@ -1,9 +1,9 @@
 # Voodoo Loader quality checks
 
-Run `npm ci` in `VoodooLoader.Tauri` after cloning. Its prepare script connects
+Run `npm ci` in the repository root after cloning. Its prepare script connects
 Git to Husky. From the repository root, `git config --get core.hooksPath`
-should print `VoodooLoader.Tauri/.husky/_`. Install Rust with rustfmt and
-Clippy. Open the application subfolder in VS Code to use its recommended
+should print `.husky/_`. Install Rust with rustfmt and
+Clippy. Open the repository root in VS Code to use its recommended
 extensions and format-on-save settings.
 
 ## Local workflow

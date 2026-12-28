@@ -1,6 +1,0 @@
-#!/usr/bin/env sh
-set -e
-
-cd VoodooLoader.Tauri || exit 1
-export STORYBOOK_DISABLE_TELEMETRY=1
-npm run check:prepush

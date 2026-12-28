@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+set -e
+
+export STORYBOOK_DISABLE_TELEMETRY=1
+npm run check:prepush

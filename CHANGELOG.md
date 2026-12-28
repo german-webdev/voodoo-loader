@@ -40,4 +40,3 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 - Early application functionality and UI foundation.
 - Basic queue operations and settings dialogs.
-
