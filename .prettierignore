@@ -9,3 +9,5 @@ src-tauri/gen
 src-tauri/aria2-notices
 src-tauri/binaries
 releases
+.tmp
+docs/design

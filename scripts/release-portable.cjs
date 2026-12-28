@@ -3,13 +3,12 @@ const path = require("node:path");
 const { execSync } = require("node:child_process");
 
 const tauriRoot = path.resolve(__dirname, "..");
-const repoRoot = path.resolve(tauriRoot, "..");
-const releasesDir = path.join(repoRoot, "releases");
+const releasesDir = path.join(tauriRoot, "releases");
 
 const packageJsonPath = path.join(tauriRoot, "package.json");
 const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
 const version = packageJson.version;
-const commit = execSync("git rev-parse --short HEAD", { cwd: repoRoot, encoding: "utf8" }).trim();
+const commit = execSync("git rev-parse --short HEAD", { cwd: tauriRoot, encoding: "utf8" }).trim();
 
 const buildName = `VoodooLoader-${version}-${commit}-portable`;
 const outputDir = path.join(releasesDir, buildName);
@@ -47,7 +46,7 @@ fs.writeFileSync(
 console.log("[release-portable] Creating zip...");
 execSync(
   `powershell -NoProfile -Command "Compress-Archive -Path '${toPs(outputDir)}\\*' -DestinationPath '${toPs(outputZip)}' -Force"`,
-  { cwd: repoRoot, stdio: "inherit" },
+  { cwd: tauriRoot, stdio: "inherit" },
 );
 
 console.log(`[release-portable] Done: ${outputZip}`);

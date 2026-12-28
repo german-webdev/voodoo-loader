@@ -33,7 +33,7 @@
     "check:rust": "node ./scripts/run-rust-checks.cjs",
     "check:prepush": "npm run check:frontend:ci && npm run check:rust",
     "release:portable": "node ./scripts/release-portable.cjs",
-    "prepare": "cd .. && npx husky VoodooLoader.Tauri/.husky",
+    "prepare": "husky",
     "preview": "serve dist -l 4173",
     "tauri": "tauri"
   },

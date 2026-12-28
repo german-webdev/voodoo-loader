@@ -31,10 +31,6 @@ jobs:
             rust_target: x86_64-unknown-linux-gnu
             tauri_bundle: appimage,deb
 
-    defaults:
-      run:
-        working-directory: VoodooLoader.Tauri
-
     env:
       CI: true
 
@@ -47,7 +43,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: VoodooLoader.Tauri/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable

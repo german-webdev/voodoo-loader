@@ -10,6 +10,7 @@ import tseslint from "typescript-eslint";
 export default tseslint.config(
   {
     ignores: [
+      ".tmp/**",
       "dist/**",
       "coverage/**",
       "storybook-static/**",
@@ -23,6 +24,10 @@ export default tseslint.config(
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    files: ["docs/design/**/*.js"],
+    languageOptions: { globals: globals.browser },
+  },
   ...tseslint.configs.stylistic,
   {
     files: ["**/*.{mjs,cjs}"],
